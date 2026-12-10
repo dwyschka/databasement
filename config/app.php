@@ -134,15 +134,13 @@ return [
 
     'faker_locale' => env('APP_FAKER_LOCALE', 'en_US'),
 
-    'has_deprecated_aws_env' => (bool) (env('AWS_REGION') || env('AWS_DEFAULT_REGION')),
-    'has_deprecated_backup_env' => (bool) env('BACKUP_WORKING_DIRECTORY'),
-
     'available_locales' => [
         'en' => 'English',
         'fr' => 'Français',
         'es' => 'Español',
         'el' => 'Ελληνικά',
         'zh_TW' => '繁體中文',
+        'zh_CN' => '简体中文',
     ],
 
     /*
@@ -235,5 +233,32 @@ return [
 
     'demo_mode' => env('DEMO_MODE', false),
     'demo_user_password' => env('DEMO_USER_PASSWORD', 'demo'),
+
+    /*
+    |--------------------------------------------------------------------------
+    | Analytics Snippet
+    |--------------------------------------------------------------------------
+    |
+    | Raw HTML added as-is to the <head> of every page, such as the tracking
+    | tag of Umami, Plausible or Google Analytics. Nothing is added when unset.
+    |
+    */
+
+    'analytics_snippet' => env('ANALYTICS_SNIPPET'),
+
+    /*
+    |--------------------------------------------------------------------------
+    | TLS Verification
+    |--------------------------------------------------------------------------
+    |
+    | How certificates are checked on connections to OAuth providers and, in
+    | agent mode, to the Databasement server. TLS_CA_BUNDLE points to a PEM
+    | file to trust instead of the system CAs, for a private CA. TLS_VERIFY
+    | set to false skips verification entirely.
+    |
+    */
+
+    'tls_verify' => env('TLS_VERIFY', true),
+    'tls_ca_bundle' => env('TLS_CA_BUNDLE'),
 
 ];

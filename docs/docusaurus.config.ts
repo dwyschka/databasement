@@ -6,6 +6,8 @@ import type * as Preset from '@docusaurus/preset-classic';
 
 const version = process.env.DOCS_VERSION;
 const isLocalBuild = process.env.DOCS_LOCAL === 'true';
+// Raw HTML added to the <head> of every page, e.g. an analytics tag. Nothing when unset.
+const analyticsSnippet = process.env.ANALYTICS_SNIPPET;
 
 // Versioned builds: scripts/prepare-versions.sh snapshots one docs version per
 // 1.x minor from git tags. When versions.json exists, the latest minor is
@@ -17,13 +19,27 @@ const versions: string[] = fs.existsSync(versionsFile)
     : [];
 const isVersioned = versions.length > 0;
 
+const baseUrl = '/databasement/';
+
 const config: Config = {
     title: 'Databasement',
     tagline: 'Simple and powerful database backup management',
     favicon: 'img/favicon.ico',
+    headTags: [
+        {
+            tagName: 'link',
+            attributes: {rel: 'icon', type: 'image/svg+xml', href: `${baseUrl}img/favicon.svg`},
+        },
+        {
+            tagName: 'link',
+            attributes: {rel: 'apple-touch-icon', sizes: '180x180', href: `${baseUrl}img/apple-touch-icon.png`},
+        },
+    ],
 
     plugins: [
-        require.resolve('docusaurus-lunr-search'),
+        ...(analyticsSnippet
+            ? [() => ({name: 'analytics-snippet', injectHtmlTags: () => ({headTags: [analyticsSnippet]})})]
+            : []),
         [
             'docusaurus-plugin-llms',
             {
@@ -46,6 +62,8 @@ const config: Config = {
                     'self-hosting/native-ubuntu.md',
                     'self-hosting/configuration/**',
                     'self-hosting/versioning.md',
+                    'self-hosting/migrate-to-1-10.md',
+                    'changelog.md',
                     'user-guide/intro.md',
                     'user-guide/database-servers.md',
                     'user-guide/volumes.md',
@@ -64,7 +82,7 @@ const config: Config = {
     ],
 
     url: isLocalBuild ? 'http://localhost:3000' : 'https://david-crty.github.io',
-    baseUrl: '/databasement/',
+    baseUrl,
 
     organizationName: 'David-Crty',
     projectName: 'databasement',
@@ -77,7 +95,20 @@ const config: Config = {
     },
     onBrokenLinks: 'throw',
 
-    themes: ['@docusaurus/theme-mermaid'],
+    themes: [
+        '@docusaurus/theme-mermaid',
+        [
+            // Builds one search index per docs version and searches only the
+            // version being read, instead of offering hits from every version.
+            '@easyops-cn/docusaurus-search-local',
+            {
+                hashed: true,
+                indexBlog: false,
+                docsRouteBasePath: '/',
+                highlightSearchTermsOnTargetPage: true,
+            },
+        ],
+    ],
 
     i18n: {
         defaultLocale: 'en',
@@ -115,6 +146,13 @@ const config: Config = {
     ],
 
     themeConfig: {
+        announcementBar: {
+            id: 'security-1-10-6',
+            content: `<strong>Security update:</strong> a critical PHP vulnerability affects releases before 1.10.6. Update to <a href="https://github.com/David-Crty/databasement/releases/tag/v1.10.6">1.10.6</a> or later now: <a href="${baseUrl}self-hosting/docker-compose#updating">Docker Compose</a> · <a href="${baseUrl}self-hosting/docker#updating">Docker</a> · <a href="${baseUrl}self-hosting/kubernetes-helm#updating">Helm</a> · <a href="${baseUrl}self-hosting/native-ubuntu#updating-databasement">Ubuntu</a>`,
+            backgroundColor: '#b91c1c',
+            textColor: '#ffffff',
+            isCloseable: true,
+        },
         navbar: {
             title: 'Databasement',
             logo: {
@@ -138,6 +176,12 @@ const config: Config = {
                     docId: 'user-guide/intro',
                     position: 'left',
                     label: 'User Guide',
+                },
+                {
+                    type: 'doc',
+                    docId: 'changelog',
+                    position: 'left',
+                    label: 'Changelog',
                 },
                 ...(isVersioned ? [{
                     type: 'docsVersionDropdown' as const,
@@ -191,7 +235,7 @@ const config: Config = {
         prism: {
             theme: prismThemes.github,
             darkTheme: prismThemes.dracula,
-            additionalLanguages: ['bash', 'yaml', 'docker'],
+            additionalLanguages: ['bash', 'yaml', 'docker', 'diff'],
         },
     } satisfies Preset.ThemeConfig,
 };

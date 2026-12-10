@@ -22,7 +22,7 @@ use Illuminate\Queue\Middleware\WithoutOverlapping;
  * A worker resolves `retry_after` once, when it boots: the value is baked into
  * the queue connection and later config changes do not reach it. Editing
  * `backup.job_timeout` therefore signals a worker restart (see
- * App\Livewire\Configuration\Form::saveBackup), otherwise a raised timeout would
+ * App\Actions\Configuration\UpdateBackupSettingsAction), otherwise a raised timeout would
  * leave running workers with a retry_after below it.
  */
 final class QueueTimeouts
@@ -86,7 +86,10 @@ final class QueueTimeouts
         return self::jobTimeout() + self::RETRY_GRACE_SECONDS;
     }
 
-    private static function jobTimeout(): int
+    /**
+     * Longest a backup or restore may run, in seconds.
+     */
+    public static function jobTimeout(): int
     {
         return (int) AppConfig::get('backup.job_timeout');
     }

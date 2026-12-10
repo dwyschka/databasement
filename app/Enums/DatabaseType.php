@@ -2,14 +2,16 @@
 
 namespace App\Enums;
 
+use App\Enums\Concerns\HasSelectOptions;
 use App\Models\DatabaseServer;
 use App\Rules\SafeDatabasePath;
 use Illuminate\Contracts\Validation\ValidationRule;
 
 enum DatabaseType: string
 {
+    use HasSelectOptions;
+
     case MYSQL = 'mysql';
-    case MARIADB = 'mariadb';
     case POSTGRESQL = 'postgres';
     case SQLITE = 'sqlite';
     case REDIS = 'redis';
@@ -20,28 +22,13 @@ enum DatabaseType: string
     public function label(): string
     {
         return match ($this) {
-            self::MYSQL => 'MySQL',
-            self::MARIADB => 'MariaDB',
+            self::MYSQL => 'MySQL / MariaDB',
             self::POSTGRESQL => 'PostgreSQL',
             self::SQLITE => 'SQLite',
             self::REDIS => 'Redis / Valkey',
             self::MONGODB => 'MongoDB',
             self::MSSQL => 'Microsoft SQL Server',
             self::FIREBIRD => 'Firebird',
-        };
-    }
-
-    public function icon(): string
-    {
-        return match ($this) {
-            self::MYSQL => 'devicon.mysql',
-            self::MARIADB => 'devicon.mariadb',
-            self::POSTGRESQL => 'devicon.postgresql',
-            self::SQLITE => 'devicon.sqlite',
-            self::REDIS => 'devicon.redis',
-            self::MONGODB => 'devicon.mongodb',
-            self::MSSQL => 'devicon.microsoftsqlserver',
-            self::FIREBIRD => 'devicon.firebird',
         };
     }
 
@@ -63,11 +50,49 @@ enum DatabaseType: string
         };
     }
 
+    /**
+     * Whether the server can list its databases, so a backup configuration
+     * picks all of them, a selection or a pattern. Not for the types
+     * identified by path, and not for Redis, which is backed up whole.
+     */
+    public function discoversDatabases(): bool
+    {
+        return ! $this->identifiesDatabasesByPath() && $this !== self::REDIS;
+    }
+
+    /**
+     * Whether the dump client can leave out individual tables:
+     * `mariadb-dump --ignore-table` and `pg_dump --exclude-table-and-children`.
+     */
+    public function supportsExcludedTables(): bool
+    {
+        return match ($this) {
+            self::MYSQL, self::POSTGRESQL => true,
+            default => false,
+        };
+    }
+
+    /**
+     * Whether the host may be an absolute path to a Unix socket: a directory
+     * for libpq, the socket file itself for the MySQL clients.
+     */
+    public function supportsSocketHost(): bool
+    {
+        return match ($this) {
+            self::MYSQL, self::POSTGRESQL => true,
+            default => false,
+        };
+    }
+
+    public function isSocketHost(string $host): bool
+    {
+        return $this->supportsSocketHost() && str_starts_with($host, '/');
+    }
+
     public function defaultPort(): int
     {
         return match ($this) {
             self::MYSQL => 3306,
-            self::MARIADB => 3306,
             self::POSTGRESQL => 5432,
             self::SQLITE => 0,
             self::REDIS => 6379,
@@ -86,14 +111,20 @@ enum DatabaseType: string
      */
     private function buildDsn(string $host, int $port, ?string $database = null): string
     {
-        // MySQL/MariaDB PDO treats 'localhost' as a Unix socket connection.
+        // MySQL PDO treats 'localhost' as a Unix socket connection.
         // Force TCP by using 127.0.0.1 instead.
-        if (in_array($this, [self::MYSQL, self::MARIADB], true) && $host === 'localhost') {
+        if ($this === self::MYSQL && $host === 'localhost') {
             $host = '127.0.0.1';
         }
 
+        if ($this === self::MYSQL && $this->isSocketHost($host)) {
+            return $database
+                ? sprintf('mysql:unix_socket=%s;dbname=%s', $host, $database)
+                : sprintf('mysql:unix_socket=%s', $host);
+        }
+
         return match ($this) {
-            self::MYSQL, self::MARIADB => $database
+            self::MYSQL => $database
                 ? sprintf('mysql:host=%s;port=%d;dbname=%s', $host, $port, $database)
                 : sprintf('mysql:host=%s;port=%d', $host, $port),
             self::POSTGRESQL => sprintf(
@@ -248,16 +279,5 @@ enum DatabaseType: string
         }
 
         return array_values(array_unique($extensions));
-    }
-
-    /**
-     * @return array<array{id: string, name: string}>
-     */
-    public static function toSelectOptions(): array
-    {
-        return array_map(
-            fn (self $type) => ['id' => $type->value, 'name' => $type->label()],
-            self::cases()
-        );
     }
 }

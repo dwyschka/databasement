@@ -11,12 +11,20 @@
     ],
     "sail": false,
     "skills": [
+        "infer-conventions",
         "fortify-development",
         "laravel-best-practices",
+        "testing-best-practices",
         "mcp-development",
         "socialite-development",
-        "livewire-development",
-        "pest-testing",
-        "pest-plugin-agent"
+        "wayfinder-development",
+        "ai-sdk-development",
+        "inertia-react-development",
+        "tailwindcss-development",
+        "pest-plugin-agent",
+        "changelog",
+        "inertia-frontend",
+        "release-issues",
+        "worktree-development"
     ]
 }

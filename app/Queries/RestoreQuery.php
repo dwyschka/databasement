@@ -14,6 +14,7 @@ class RestoreQuery
     private const ALLOWED_SORT_COLUMNS = [
         'created_at',
         'status',
+        'duration_ms',
     ];
 
     /**
@@ -34,7 +35,7 @@ class RestoreQuery
     }
 
     /**
-     * Build query from manual parameters (for Livewire).
+     * Build query from manual parameters (for the web index pages).
      *
      * @return Builder<Restore>
      */
@@ -51,7 +52,7 @@ class RestoreQuery
             ->with(self::relationships());
 
         $query
-            ->when($search, function (Builder $query) use ($search) {
+            ->when($search !== null && $search !== '', function (Builder $query) use ($search) {
                 self::applySearch($query, $search);
             })
             ->when($statusFilter !== 'all' && $statusFilter !== '', function (Builder $query) use ($statusFilter) {
@@ -72,6 +73,10 @@ class RestoreQuery
 
         if ($sortColumn === 'status') {
             return self::orderByJobStatus($query, 'restores.backup_job_id', $direction);
+        }
+
+        if ($sortColumn === 'duration_ms') {
+            return self::orderByJobDuration($query, 'restores.backup_job_id', $direction);
         }
 
         return $query->orderBy($sortColumn, $direction);

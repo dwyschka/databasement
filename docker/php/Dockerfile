@@ -1,14 +1,20 @@
 FROM firebirdsql/firebird:5 AS firebird
 
+# Source of the mysqldump/mysql binaries copied into the final image below.
+# Pinned so a client bump is a deliberate change.
+FROM mysql:26.7 AS mysqlclient
+
 # Build the sqlpackage CLI for the target arch. Microsoft only ships a self-contained
 # x64 zip (no arm64 build), so for multi-arch we install the framework-dependent
 # dotnet tool, which runs on the .NET runtime present in the final image. The Alpine
 # SDK produces a musl apphost matching the final stage. Bump the version to update.
 FROM mcr.microsoft.com/dotnet/sdk:8.0-alpine AS sqlpackage
-ARG SQLPACKAGE_VERSION=170.3.93
+ARG SQLPACKAGE_VERSION=170.6.60
 RUN dotnet tool install --tool-path /opt/sqlpackage microsoft.sqlpackage --version "${SQLPACKAGE_VERSION}"
 
-FROM dunglas/frankenphp:1.12-php8.5-alpine
+# Pinned to the PHP patch so a PHP bump is a deliberate change. Upstream only publishes new PHP patches
+# for the latest FrankenPHP minor, so the minor has to move along with them.
+FROM dunglas/frankenphp:1.14-php8.5.13-alpine
 
 RUN install-php-extensions \
     ctype \
@@ -40,11 +46,12 @@ RUN install-php-extensions \
 COPY --from=composer/composer:latest-bin /composer /usr/bin/composer
 
 # Add tools
-RUN apk add --no-cache git \
+RUN apk upgrade --no-cache \
+    && apk add --no-cache git \
         mariadb-client mariadb-connector-c \
         postgresql16-client postgresql18-client \
         supervisor \
-        gzip zstd 7zip xz \
+        gzip zstd 7zip \
         tzdata \
         shadow \
         findutils \
@@ -61,11 +68,21 @@ RUN apk add --no-cache git \
         procps-ng \
         ncurses-libs
 
+# PostgreSQL 19 client, run only against PostgreSQL 19 servers (the 18 client
+# stays on PATH). Alpine stable does not package it yet; edge/community is listed
+# so the build keeps working once it leaves edge/testing. Move it into the list
+# above once the base image's Alpine release carries it.
+RUN apk add --no-cache \
+        --repository=https://dl-cdn.alpinelinux.org/alpine/edge/community \
+        --repository=https://dl-cdn.alpinelinux.org/alpine/edge/testing \
+        postgresql19-client \
+    && /usr/libexec/postgresql19/pg_dump --version
+
 # Install MongoDB tools — only mongodump + mongorestore, the binaries the app
 # uses. From MongoDB's official archive (newer than Alpine's edge package); the
 # glibc builds run on Alpine via the gcompat layer, like the Firebird binaries.
 # Refresh from https://www.mongodb.com/try/download/database-tools when bumping.
-ARG MONGODB_TOOLS_VERSION=100.17.0
+ARG MONGODB_TOOLS_VERSION=100.20.1
 ARG TARGETARCH
 RUN case "${TARGETARCH}" in \
         amd64) MONGO_ARCH=x86_64 ;; \
@@ -111,50 +128,47 @@ COPY --from=firebird \
     /lib/*-linux-gnu/libm.so.6 \
     /lib/*-linux-gnu/libpthread.so.0 \
     /lib/*-linux-gnu/libtommath.so.1 \
-    /lib/*-linux-gnu/libstdc++.so.6 \
-    /lib/*-linux-gnu/libresolv.so.2 \
-    /lib/*-linux-gnu/librt.so.1 \
-    /lib/*-linux-gnu/libncurses.so.6 \
-    /lib/*-linux-gnu/libtinfo.so.6 \
     /opt/firebird/compat/
 RUN ln -s /opt/firebird/compat/ld-linux-*.so.* /opt/firebird/compat/ld.so
 
 COPY scripts/firebird/gbak scripts/firebird/isql /usr/local/bin/
 RUN chmod 755 /usr/local/bin/gbak /usr/local/bin/isql
 
-# MySQL 8 client (mysql + mysqldump) — Alpine's apk mirrors only ship MariaDB's
-# client under these names (installed above as `mariadb-client`), and its CLI
-# has diverged from MySQL 8's (most visibly `--ssl-mode` vs `--ssl`), so a
-# genuine MySQL client is pulled from Oracle's official "Linux - Generic"
-# glibc tarball instead — it is not a MariaDB build or alias. Only the two
-# binaries the app uses are kept, run through the Firebird stage's glibc
-# loader above; the tarball's own bundled libssl/libcrypto (lib/private/) go
-# on the library path alongside it, since Alpine's musl libssl3 does not
-# apply to these glibc binaries. Refresh MYSQL_CLIENT_VERSION from
-# https://dev.mysql.com/downloads/mysql/ when bumping.
-ARG MYSQL_CLIENT_VERSION=8.4.11
-RUN case "${TARGETARCH}" in \
-        amd64) MYSQL_ARCH=x86_64 ;; \
-        arm64) MYSQL_ARCH=aarch64 ;; \
-        *) echo "Unsupported TARGETARCH: ${TARGETARCH}" >&2; exit 1 ;; \
-    esac \
-    && MYSQL_DIR="mysql-${MYSQL_CLIENT_VERSION}-linux-glibc2.28-${MYSQL_ARCH}" \
-    && curl -fsSL -o /tmp/mysql.tar.xz \
-        "https://cdn.mysql.com/Downloads/MySQL-8.4/${MYSQL_DIR}.tar.xz" \
-    && mkdir -p /opt/mysql/bin /opt/mysql/lib \
-    && xz -dc /tmp/mysql.tar.xz | tar -xf - -C /tmp \
-        "${MYSQL_DIR}/bin/mysql" \
-        "${MYSQL_DIR}/bin/mysqldump" \
-        "${MYSQL_DIR}/lib/private/libssl.so.3" \
-        "${MYSQL_DIR}/lib/private/libcrypto.so.3" \
-    && cp "/tmp/${MYSQL_DIR}/bin/mysql" "/tmp/${MYSQL_DIR}/bin/mysqldump" /opt/mysql/bin/ \
-    && cp "/tmp/${MYSQL_DIR}/lib/private/libssl.so.3" "/tmp/${MYSQL_DIR}/lib/private/libcrypto.so.3" /opt/mysql/lib/ \
-    && rm -rf /tmp/mysql.tar.xz "/tmp/${MYSQL_DIR}"
+# Oracle's MySQL client, which reads servers mariadb-dump cannot: those whose
+# information_schema predates MariaDB 10.2 / MySQL 5.7.
+# Oracle Linux (glibc) builds, so as with Firebird above the loader and
+# libraries travel with them and a wrapper runs them through it. The loader
+# comes from /usr/bin/ld.so because the real one sits in /lib64 on amd64 and
+# /lib on arm64, so a globbed path builds on one arch and fails on the other.
+# mysql_native_password is the only plugin kept; the rest (Kerberos, WebAuthn,
+# LDAP) would add ~18MB.
+COPY --from=mysqlclient /usr/bin/mysqldump /usr/bin/mysql /opt/mysql-client/libexec/
+COPY --from=mysqlclient /usr/lib64/mysql/plugin/mysql_native_password.so /opt/mysql-client/plugin/
+COPY --from=mysqlclient /usr/bin/ld.so /opt/mysql-client/compat/ld.so
+COPY --from=mysqlclient \
+    /lib64/libc.so.6 \
+    /lib64/libcrypto.so.3 \
+    /lib64/libgcc_s.so.1 \
+    /lib64/libm.so.6 \
+    /lib64/libncurses.so.6 \
+    /lib64/libresolv.so.2 \
+    /lib64/libssl.so.3 \
+    /lib64/libstdc++.so.6 \
+    /lib64/libtinfo.so.6 \
+    /lib64/libz.so.1 \
+    /opt/mysql-client/compat/
 
-COPY scripts/mysql-client/mysql scripts/mysql-client/mysqldump /usr/local/bin/
-RUN chmod 755 /usr/local/bin/mysql /usr/local/bin/mysqldump
+COPY scripts/mysql-client/mysqldump scripts/mysql-client/mysql /opt/mysql-client/bin/
+RUN chmod 755 /opt/mysql-client/bin/mysqldump /opt/mysql-client/bin/mysql
 
-COPY supervisord.conf /config/supervisord.conf
+# Kept out of /config, which the app user can write (Caddy's XDG_CONFIG_HOME):
+# supervisord runs as root and starts whatever its config lists. The non-root
+# variant has no `user=` lines, since supervisord resolves them through
+# /etc/passwd and an arbitrary --user UID has no entry there.
+COPY supervisord.conf /etc/supervisor/supervisord.conf
+RUN sed '/^user=/d' /etc/supervisor/supervisord.conf > /etc/supervisor/supervisord-nonroot.conf && \
+    chmod 755 /etc/supervisor && \
+    chmod 644 /etc/supervisor/supervisord.conf /etc/supervisor/supervisord-nonroot.conf
 COPY php-custom-production.ini /usr/local/etc/php/php-custom-production.ini
 COPY php-custom.ini /usr/local/etc/php/conf.d/zz-php-custom.ini
 COPY Caddyfile /etc/frankenphp/Caddyfile
@@ -184,6 +198,8 @@ ENV SERVER_NAME=":2226"
 
 # FrankenPHP listens on 2226; declare it so reverse proxies pick the right port.
 EXPOSE 2226/tcp
+ENV ENABLE_WEB_SERVER="true"
+ENV ENABLE_SCHEDULER="true"
 ENV ENABLE_QUEUE_WORKER="false"
 ENV ENABLE_DATABASE_MIGRATION="true"
 ENV TZ="UTC"
@@ -197,3 +213,4 @@ ENV HOME=/home/application
 HEALTHCHECK NONE
 ENTRYPOINT ["docker-entrypoint.sh"]
 CMD ["/usr/local/bin/start.sh"]
+

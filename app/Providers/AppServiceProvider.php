@@ -3,8 +3,11 @@
 namespace App\Providers;
 
 use App\Enums\Ability;
+use App\Http\Middleware\HandleInertiaRequests;
+use App\Http\Toast;
 use App\Models\ScheduledRestore;
 use App\Models\User;
+use App\Policies\PersonalAccessTokenPolicy;
 use App\Policies\RestorePolicy;
 use App\Policies\RolePolicy;
 use App\Services\AppConfigService;
@@ -14,25 +17,37 @@ use App\Services\Backup\Filesystems\Awss3Filesystem;
 use App\Services\Backup\Filesystems\AzureFilesystem;
 use App\Services\Backup\Filesystems\FilesystemProvider;
 use App\Services\Backup\Filesystems\FtpFilesystem;
+use App\Services\Backup\Filesystems\GdriveFilesystem;
 use App\Services\Backup\Filesystems\LocalFilesystem;
 use App\Services\Backup\Filesystems\SftpFilesystem;
 use App\Services\Backup\Filesystems\SmbFilesystem;
 use App\Services\Backup\ShellProcessor;
 use App\Services\CurrentOrganization;
 use App\Support\QueueTimeouts;
+use App\Support\TlsVerification;
 use Dedoc\Scramble\Scramble;
 use Dedoc\Scramble\Support\Generator\OpenApi;
 use Dedoc\Scramble\Support\Generator\Parameter;
 use Dedoc\Scramble\Support\Generator\Schema;
 use Dedoc\Scramble\Support\Generator\SecurityScheme;
 use Dedoc\Scramble\Support\Generator\Types\StringType;
+use GuzzleHttp\Client as GuzzleClient;
+use GuzzleHttp\Exception\BadResponseException;
+use Illuminate\Cache\RateLimiting\Limit;
+use Illuminate\Console\Events\CommandStarting;
+use Illuminate\Http\Request;
+use Illuminate\Notifications\Channels\SlackWebhookChannel;
 use Illuminate\Routing\Route;
-use Illuminate\Support\Facades\Blade;
 use Illuminate\Support\Facades\Event;
 use Illuminate\Support\Facades\Gate;
-use Illuminate\Support\Facades\Log;
+use Illuminate\Support\Facades\RateLimiter;
 use Illuminate\Support\ServiceProvider;
 use Illuminate\Support\Str;
+use Inertia\ExceptionResponse;
+use Inertia\Inertia;
+use Laravel\Sanctum\PersonalAccessToken;
+use Psr\Http\Message\RequestInterface;
+use Psr\Http\Message\ResponseInterface;
 use Silber\Bouncer\BouncerFacade as Bouncer;
 use SocialiteProviders\Manager\SocialiteWasCalled;
 
@@ -48,12 +63,18 @@ class AppServiceProvider extends ServiceProvider
         $this->app->singleton(CurrentOrganization::class);
         $this->app->singleton(AppConfigService::class);
         $this->app->singleton(ShellProcessor::class);
+        $this->app->when(SlackWebhookChannel::class)
+            ->needs(GuzzleClient::class)
+            ->give(fn () => new GuzzleClient(['allow_redirects' => [
+                'max' => 1,
+                'on_redirect' => fn (RequestInterface $request, ResponseInterface $response) => throw new BadResponseException('Refused to follow a redirect from the Slack webhook.', $request, $response),
+            ]]));
         $this->app->singleton(CompressorFactory::class);
         $this->app->singleton(CompressorInterface::class, function ($app) {
             return $app->make(CompressorFactory::class)->make();
         });
         // Register FilesystemProvider with configuration
-        $this->app->singleton(FilesystemProvider::class, function ($app) {
+        $this->app->singleton(FilesystemProvider::class, function () {
             $provider = new FilesystemProvider([]);
 
             // Register filesystem implementations
@@ -63,6 +84,7 @@ class AppServiceProvider extends ServiceProvider
             $provider->add(new FtpFilesystem);
             $provider->add(new AzureFilesystem);
             $provider->add(new SmbFilesystem);
+            $provider->add(new GdriveFilesystem);
 
             return $provider;
         });
@@ -83,6 +105,7 @@ class AppServiceProvider extends ServiceProvider
                 'client_id' => $provider['client_id'] ?? null,
                 'client_secret' => $provider['client_secret'] ?? null,
                 'redirect' => "/oauth/{$name}/callback",
+                'guzzle' => ['verify' => TlsVerification::option()],
             ];
 
             // Add provider-specific config
@@ -103,22 +126,16 @@ class AppServiceProvider extends ServiceProvider
      */
     public function boot(): void
     {
-        $this->warnDeprecatedEnvVars();
         $this->configureQueueTimeouts();
         $this->registerOidcSocialiteProvider();
         $this->validateOAuthConfiguration();
         $this->registerBouncer();
-
-        // Mary UI 2.9's <x-tab> references <x-mary-badge> internally, but its
-        // service provider only registers the `mary-` internal alias for a fixed
-        // subset of components (button/icon/modal/…) and omits badge. Because
-        // Blade resolves component tags at compile time, that unregistered alias
-        // breaks compilation of every <x-tab> when no component prefix is set (as
-        // here). Register the missing alias ourselves. Remove once Mary ships it.
-        Blade::component('mary-badge', \Mary\View\Components\Badge::class);
+        $this->configureApiRateLimiting();
+        $this->renderErrorsWithInertia();
 
         Gate::policy(ScheduledRestore::class, RestorePolicy::class);
         Gate::policy(\Silber\Bouncer\Database\Role::class, RolePolicy::class);
+        Gate::policy(PersonalAccessToken::class, PersonalAccessTokenPolicy::class);
 
         Scramble::configure()
             ->routes(fn (Route $route) => Str::startsWith($route->uri, 'api/') && ! Str::startsWith($route->uri, 'api/v1/agent'))
@@ -165,8 +182,23 @@ class AppServiceProvider extends ServiceProvider
         // policy abilities (create/update/delete/...) keep their own super-admin
         // handling. A Gate::before that returns null defers to Bouncer's grant
         // resolution — unlike a Gate::define, which would shadow it.
+        //
+        // This also enforces Sanctum token scoping for the catalogue: a real,
+        // scoped-out PersonalAccessToken is denied outright before Bouncer's
+        // role/direct-ability resolution ever runs, without touching the 12
+        // individual policy files. It runs before the super-admin bypass, so a
+        // scoped token limits a super admin too. Session auth and legacy `['*']`
+        // tokens are unaffected (User::tokenCovers()).
         Gate::before(function (?User $user, string $ability): ?bool {
-            if ($user?->isSuperAdmin() && in_array($ability, Ability::names(), true)) {
+            if ($user === null || ! in_array($ability, Ability::names(), true)) {
+                return null;
+            }
+
+            if (! $user->tokenCovers($ability)) {
+                return false;
+            }
+
+            if ($user->isSuperAdmin()) {
                 return true;
             }
 
@@ -175,35 +207,66 @@ class AppServiceProvider extends ServiceProvider
     }
 
     /**
-     * Log deprecation warnings for environment variables that have been
-     * replaced by in-app configuration (volumes, backup, notifications).
+     * Configure the rate limit for the v1 API.
+     *
+     * Keyed per access token so each credential has its own budget instead of
+     * sharing one bucket across every token a user holds. `auth:sanctum` runs
+     * before the throttle, so in practice every request that reaches the
+     * limiter is authenticated; the user and IP fallbacks below only exist so
+     * an unkeyed request can never bypass the limit entirely.
      */
-    private function warnDeprecatedEnvVars(): void
+    private function configureApiRateLimiting(): void
     {
-        if (config('app.has_deprecated_aws_env')) {
-            Log::warning('Deprecated AWS_* environment variables detected. S3 credentials are now configured per-volume in the UI. You can safely remove AWS_* variables from your environment.');
+        RateLimiter::for('api', function (Request $request) {
+            $perMinute = (int) config('api.rate_limit');
+
+            if ($perMinute <= 0) {
+                return Limit::none();
+            }
+
+            return Limit::perMinute($perMinute)->by($this->apiRateLimitKey($request));
+        });
+    }
+
+    private function apiRateLimitKey(Request $request): string
+    {
+        $user = $request->user();
+        $token = $user?->currentAccessToken();
+
+        if ($token instanceof PersonalAccessToken) {
+            return 'token:'.$token->getKey();
         }
 
-        if (config('app.has_deprecated_backup_env')) {
-            Log::warning('Deprecated BACKUP_* environment variables detected. Backup settings are now configured in the UI. You can safely remove BACKUP_* variables from your environment.');
+        // Session-authenticated requests carry a TransientToken with no id, so
+        // key them by user. Never by IP: behind a proxy that TRUSTED_PROXIES
+        // does not cover, $request->ip() is the proxy's address and every
+        // client behind it would share one bucket.
+        if ($user !== null) {
+            return 'user:'.$user->getAuthIdentifier();
         }
 
+        return 'ip:'.$request->ip();
     }
 
     /**
      * Keep the queue's retry_after above the longest a backup/restore may run.
      *
-     * Only workers act on retry_after, so this is skipped for web requests to
-     * avoid a database read on every one. Agent mode runs on the sync driver and
-     * has no database at all.
+     * Only workers act on retry_after, so it is read when `queue:work` starts
+     * (before the worker opens its queue connection) rather than on every boot,
+     * which would put a database read in front of every request and command.
+     * Agent mode runs on the sync driver and has no database at all.
      */
     private function configureQueueTimeouts(): void
     {
-        if (config('agent.enabled') || ! $this->app->runningInConsole()) {
+        if (config('agent.enabled')) {
             return;
         }
 
-        QueueTimeouts::apply();
+        Event::listen(function (CommandStarting $event): void {
+            if ($event->command === 'queue:work') {
+                QueueTimeouts::apply();
+            }
+        });
     }
 
     /**
@@ -285,5 +348,39 @@ class AppServiceProvider extends ServiceProvider
                 );
             }
         }
+    }
+
+    /**
+     * Page errors render the React error page, and an expired CSRF token on an
+     * Inertia visit sends the user back with a toast instead of a dead end.
+     * API and JSON requests keep Laravel's responses, and so do
+     * server errors in debug mode, where the stack trace is the point.
+     */
+    private function renderErrorsWithInertia(): void
+    {
+        Inertia::handleExceptionsUsing(function (ExceptionResponse $response) {
+            $request = $response->request;
+            $status = $response->statusCode();
+            $isInertia = $request->header('X-Inertia') !== null;
+
+            if ($request->is('api/*') || ($request->expectsJson() && ! $isInertia)) {
+                return null;
+            }
+
+            if ($status === 419 && $isInertia) {
+                Toast::warning(__('The page expired, please try again.'));
+
+                return back(303);
+            }
+
+            if (! in_array($status, [403, 404, 500, 503], true) || ($status >= 500 && config('app.debug'))) {
+                return null;
+            }
+
+            Inertia::flushShared();
+            Inertia::share(app(HandleInertiaRequests::class)->shareForErrorPage($request));
+
+            return $response->render('error', ['status' => $status]);
+        });
     }
 }

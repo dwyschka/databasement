@@ -4,6 +4,7 @@ namespace Database\Factories;
 
 use App\Models\Organization;
 use Illuminate\Database\Eloquent\Factories\Factory;
+use Illuminate\Support\Facades\ParallelTesting;
 
 /**
  * @extends \Illuminate\Database\Eloquent\Factories\Factory<\App\Models\Volume>
@@ -46,7 +47,7 @@ class VolumeFactory extends Factory
      */
     private function createTempDirectory(): string
     {
-        $path = sys_get_temp_dir().'/volume-test-'.uniqid('', true);
+        $path = sys_get_temp_dir().'/volume-test-'.(ParallelTesting::token() ?: 0).'-'.uniqid('', true);
         @mkdir($path, 0755, true);
 
         return $path;
@@ -145,6 +146,22 @@ class VolumeFactory extends Factory
                 'prefix' => fake()->optional()->slug(),
                 'endpoint_suffix' => 'core.windows.net',
                 'endpoint' => '',
+            ],
+        ]);
+    }
+
+    /**
+     * Indicate that the volume is a Google Drive type.
+     */
+    public function gdrive(): static
+    {
+        return $this->state(fn () => [
+            'type' => 'gdrive',
+            'config' => [
+                'client_id' => 'test-client-id.apps.googleusercontent.com',
+                'client_secret' => 'test-client-secret',
+                'refresh_token' => 'test-refresh-token-'.fake()->slug(),
+                'folder_id' => '',
             ],
         ]);
     }

@@ -1,6 +1,7 @@
 <?php
 
 use App\Models\Agent;
+use App\Models\Backup;
 use App\Models\DatabaseServer;
 use App\Models\DatabaseServerSshConfig;
 
@@ -100,53 +101,6 @@ test('supportsAdminer is false for agent-backed servers', function () {
         ->and($direct->supportsAdminer())->toBeTrue();
 });
 
-test('supportsPhpMyAdmin requires the type, the flag and a URL', function () {
-    $notEnabled = DatabaseServer::factory()->create(['database_type' => 'mysql']);
-    $enabled = DatabaseServer::factory()->create([
-        'database_type' => 'mariadb',
-        'extra_config' => ['phpmyadmin_enabled' => true, 'phpmyadmin_url' => 'https://panel.example.com/phpmyadmin/'],
-    ]);
-    $wrongType = DatabaseServer::factory()->create([
-        'database_type' => 'postgres',
-        'extra_config' => ['phpmyadmin_enabled' => true, 'phpmyadmin_url' => 'https://panel.example.com/phpmyadmin/'],
-    ]);
-
-    expect($notEnabled->supportsPhpMyAdmin())->toBeFalse()
-        ->and($enabled->supportsPhpMyAdmin())->toBeTrue()
-        ->and($wrongType->supportsPhpMyAdmin())->toBeFalse();
-});
-
-test('supportsPhpMyAdmin is unaffected by SSH tunnels or agents, unlike supportsAdminer', function () {
-    $server = DatabaseServer::factory()->withSshTunnel()->create([
-        'database_type' => 'mysql',
-        'extra_config' => ['phpmyadmin_enabled' => true, 'phpmyadmin_url' => 'https://panel.example.com/phpmyadmin/'],
-    ]);
-
-    expect($server->supportsAdminer())->toBeFalse()
-        ->and($server->supportsPhpMyAdmin())->toBeTrue();
-});
-
-test('buildPhpMyAdminUrl pre-fills host, port and username but never the password', function () {
-    $server = DatabaseServer::factory()->create([
-        'database_type' => 'mysql',
-        'host' => 'db.example.com',
-        'port' => 3307,
-        'username' => 'dbuser',
-        'password' => 'super-secret',
-        'extra_config' => ['phpmyadmin_enabled' => true, 'phpmyadmin_url' => 'https://panel.example.com/phpmyadmin/'],
-    ]);
-
-    expect($server->buildPhpMyAdminUrl())
-        ->toBe('https://panel.example.com/phpmyadmin/?server=db.example.com&port=3307&user=dbuser')
-        ->not->toContain('super-secret');
-});
-
-test('buildPhpMyAdminUrl returns null when phpMyAdmin is not supported', function () {
-    $server = DatabaseServer::factory()->create(['database_type' => 'mysql']);
-
-    expect($server->buildPhpMyAdminUrl())->toBeNull();
-});
-
 test('requiresSftpTransfer returns correct value', function () {
     $sqliteWithSsh = DatabaseServer::factory()->sqliteRemote()->create();
     $sqliteLocal = DatabaseServer::factory()->sqlite()->create();
@@ -158,68 +112,43 @@ test('requiresSftpTransfer returns correct value', function () {
         ->and($mysqlWithSsh->requiresSftpTransfer())->toBeFalse();
 });
 
-test('buildExtraConfig folds type-specific fields into extra_config', function (
-    array $data,
-    ?array $existing,
-    ?string $previousType,
-    ?array $expected,
-) {
-    DatabaseServer::buildExtraConfig($data, $existing, $previousType);
-
-    expect($data['extra_config'])->toEqual($expected);
-
-    // Handled keys are always pulled out of $data.
-    foreach (['auth_source', 'dump_flags', 'dump_format', 'dump_privileges', 'ssl_enabled', 'connection_database'] as $key) {
-        expect($data)->not->toHaveKey($key);
-    }
+test('parseExcludedTables normalizes separators, blanks and duplicates', function (mixed $value, array $expected) {
+    expect(Backup::parseExcludedTables($value))->toBe($expected);
 })->with([
-    // [data, existing, previousType, expected extra_config]
-
-    'keeps type-specific string value' => [
-        ['database_type' => 'mongodb', 'auth_source' => 'records'], null, null, ['auth_source' => 'records'],
-    ],
-    'keeps custom dump_format constant' => [
-        ['database_type' => 'postgres', 'dump_format' => 'custom'], null, null, ['dump_format' => 'custom'],
-    ],
-    'keeps boolean flag when enabled' => [
-        ['database_type' => 'mysql', 'ssl_enabled' => true], null, null, ['ssl_enabled' => true],
-    ],
-    'keeps ssl_enabled for postgres' => [
-        ['database_type' => 'postgres', 'ssl_enabled' => true], null, null, ['ssl_enabled' => true],
-    ],
-    'keeps connection_database for postgres' => [
-        ['database_type' => 'postgres', 'connection_database' => 'app_db'], null, null, ['connection_database' => 'app_db'],
-    ],
-    'drops empty connection_database' => [
-        ['database_type' => 'postgres', 'connection_database' => ''], null, null, null,
-    ],
-    'drops whitespace-only connection_database' => [
-        ['database_type' => 'postgres', 'connection_database' => '   '], null, null, null,
-    ],
-    'trims surrounding whitespace from connection_database' => [
-        ['database_type' => 'postgres', 'connection_database' => ' app_db '], null, null, ['connection_database' => 'app_db'],
-    ],
-    'drops connection_database for non-postgres types' => [
-        ['database_type' => 'mysql', 'connection_database' => 'app_db'], null, null, null,
-    ],
-    'drops field not relevant to the type' => [
-        ['database_type' => 'sqlite', 'dump_flags' => '--anything'], null, null, null,
-    ],
-    'folds multiple keys at once' => [
-        ['database_type' => 'postgres', 'dump_flags' => '-v', 'dump_format' => 'custom', 'dump_privileges' => true],
-        null, null,
-        ['dump_flags' => '-v', 'dump_format' => 'custom', 'dump_privileges' => true],
-    ],
-    'clears existing key when value no longer qualifies' => [
-        ['database_type' => 'mongodb', 'auth_source' => ''], ['auth_source' => 'records'], null, null,
-    ],
-    'preserves existing config when key absent from data' => [
-        ['database_type' => 'mongodb'], ['auth_source' => 'records'], null, ['auth_source' => 'records'],
-    ],
-    'resets stale config on type change' => [
-        ['database_type' => 'mysql', 'ssl_enabled' => true], ['auth_source' => 'records'], 'mongodb', ['ssl_enabled' => true],
-    ],
-    'clears stale config on type change when no replacement keys are provided' => [
-        ['database_type' => 'mysql'], ['auth_source' => 'records'], 'mongodb', null,
-    ],
+    'comma separated' => ['web_api_log, web_service_log', ['web_api_log', 'web_service_log']],
+    'newline separated' => ["web_api_log\nweb_service_log", ['web_api_log', 'web_service_log']],
+    'mixed separators with blanks' => [" web_api_log ,,\r\n  web_service_log \n", ['web_api_log', 'web_service_log']],
+    'duplicates collapsed' => ['audit_log, audit_log', ['audit_log']],
+    'already a list' => [['audit_log'], ['audit_log']],
+    'empty string' => ['', []],
+    'null' => [null, []],
 ]);
+
+test('backupToTrigger picks the named configuration, or the oldest one when none is named', function () {
+    $server = DatabaseServer::factory()->create();
+    $oldest = $server->backups->first();
+    $second = Backup::factory()->for($server)->create();
+    $server->load('backups');
+
+    expect($server->backupToTrigger($second->id)?->id)->toBe($second->id)
+        ->and($server->backupToTrigger(null)?->id)->toBe($oldest->id)
+        ->and($server->backupToTrigger(DatabaseServer::factory()->create()->backups->first()->id))->toBeNull();
+});
+
+test('requiresSshTunnel returns correct value', function () {
+    expect(DatabaseServer::factory()->withSshTunnel()->create()->fresh()->requiresSshTunnel())->toBeTrue()
+        ->and(DatabaseServer::factory()->create()->requiresSshTunnel())->toBeFalse();
+});
+
+test('SSH config model provides accessor methods', function () {
+    $sshConfig = DatabaseServerSshConfig::factory()->create([
+        'host' => 'bastion.example.com',
+        'port' => 2222,
+        'username' => 'myuser',
+        'password' => 'test_password',
+    ]);
+
+    expect($sshConfig->getDecrypted())->host->toBe('bastion.example.com')->password->toBe('test_password')
+        ->and($sshConfig->getSafe())->toHaveKey('host')->not->toHaveKey('password')->not->toHaveKey('private_key')->not->toHaveKey('key_passphrase')
+        ->and($sshConfig->getDisplayName())->toBe('myuser@bastion.example.com:2222');
+});

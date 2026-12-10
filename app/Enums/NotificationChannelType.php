@@ -2,11 +2,15 @@
 
 namespace App\Enums;
 
+use App\Enums\Concerns\HasSelectOptions;
+use App\Enums\Concerns\HasSensitiveConfigFields;
 use App\Rules\CommaSeparatedEmails;
-use Illuminate\Support\Facades\Crypt;
+use App\Rules\SafeEndpointUrl;
 
 enum NotificationChannelType: string
 {
+    use HasSelectOptions, HasSensitiveConfigFields;
+
     case Email = 'email';
     case Slack = 'slack';
     case Discord = 'discord';
@@ -14,6 +18,7 @@ enum NotificationChannelType: string
     case Telegram = 'telegram';
     case Pushover = 'pushover';
     case Gotify = 'gotify';
+    case PushPlus = 'pushplus';
     case Webhook = 'webhook';
 
     public function label(): string
@@ -26,20 +31,8 @@ enum NotificationChannelType: string
             self::Telegram => 'Telegram',
             self::Pushover => 'Pushover',
             self::Gotify => 'Gotify',
+            self::PushPlus => 'PushPlus',
             self::Webhook => 'Webhook',
-        };
-    }
-
-    public function icon(): string
-    {
-        return match ($this) {
-            self::Email => 'o-envelope',
-            self::Slack => 'o-chat-bubble-left-right',
-            self::Discord, self::DiscordWebhook => 'o-chat-bubble-oval-left',
-            self::Telegram => 'o-paper-airplane',
-            self::Pushover => 'o-device-phone-mobile',
-            self::Gotify => 'o-bell',
-            self::Webhook => 'o-globe-alt',
         };
     }
 
@@ -58,8 +51,66 @@ enum NotificationChannelType: string
             self::Telegram => ['bot_token'],
             self::Pushover => ['token', 'user_key'],
             self::Gotify => ['token'],
+            self::PushPlus => ['token'],
             self::Webhook => ['secret'],
         };
+    }
+
+    /**
+     * Validation rules of this type's config fields, keyed `config.<field>`.
+     * The keys are the fields a channel of this type stores. A sensitive
+     * field is required here; editing a channel that already stores it
+     * relaxes it (see self::relaxStoredSensitiveRules()).
+     *
+     * @return array<string, list<mixed>>
+     */
+    public function configRules(): array
+    {
+        $url = ['string', 'url', 'max:500', new SafeEndpointUrl];
+        $secret = ['required', 'string', 'max:500'];
+
+        $rules = match ($this) {
+            self::Email => ['to' => ['required', 'string', 'max:1000', new CommaSeparatedEmails]],
+            self::Slack => ['webhook_url' => ['required', ...$url]],
+            self::Discord => ['token' => $secret, 'channel_id' => ['required', 'string', 'max:100']],
+            self::DiscordWebhook => ['url' => ['required', ...$url]],
+            self::Telegram => [
+                'bot_token' => $secret,
+                'chat_id' => ['required', 'string', 'max:100'],
+                'topic_id' => ['nullable', 'integer', 'min:1'],
+            ],
+            self::Pushover => ['token' => $secret, 'user_key' => $secret],
+            self::Gotify => ['url' => ['required', ...$url], 'token' => $secret],
+            self::PushPlus => [
+                'token' => $secret,
+                'channel' => ['nullable', 'string', 'alpha_dash', 'max:50'],
+                'topic' => ['nullable', 'string', 'max:100'],
+            ],
+            self::Webhook => ['url' => ['required', ...$url], 'secret' => ['nullable', 'string', 'max:500']],
+        };
+
+        return collect($rules)->mapWithKeys(fn (array $fieldRules, string $field) => ["config.{$field}" => $fieldRules])->all();
+    }
+
+    /**
+     * Make the sensitive fields a channel already stores optional: left blank,
+     * they keep their stored value.
+     *
+     * @param  array<string, list<mixed>>  $rules  As configRules() returns them
+     * @param  array<string, mixed>  $storedConfig
+     * @return array<string, list<mixed>>
+     */
+    public function relaxStoredSensitiveRules(array $rules, array $storedConfig): array
+    {
+        foreach ($this->sensitiveFields() as $field) {
+            $key = "config.{$field}";
+
+            if (isset($rules[$key]) && ! empty($storedConfig[$field])) {
+                $rules[$key] = array_map(fn ($rule) => $rule === 'required' ? 'nullable' : $rule, $rules[$key]);
+            }
+        }
+
+        return $rules;
     }
 
     /**
@@ -88,6 +139,7 @@ enum NotificationChannelType: string
             self::DiscordWebhook, self::Gotify, self::Webhook => $config['url'] ?? null,
             self::Telegram => $config['chat_id'] ?? null,
             self::Pushover => $config['user_key'] ?? null,
+            self::PushPlus => $config['token'] ?? null,
         };
     }
 
@@ -108,45 +160,8 @@ enum NotificationChannelType: string
             self::Telegram => array_filter(['Chat ID' => $config['chat_id'] ?? '', 'Topic ID' => $config['topic_id'] ?? '']),
             self::Pushover => ['Type' => 'Push'],
             self::Gotify => array_filter(['URL' => $config['url'] ?? '']),
+            self::PushPlus => ['Channel' => ($config['channel'] ?? '') ?: 'wechat'] + array_filter(['Topic' => $config['topic'] ?? '']),
             self::Webhook => array_filter(['URL' => $config['url'] ?? '']),
         };
-    }
-
-    /**
-     * Merge sensitive fields from persisted config when form values are empty.
-     *
-     * @param  array<string, mixed>  $formConfig
-     * @param  array<string, mixed>  $persistedConfig
-     * @return array<string, mixed>
-     */
-    public function mergeSensitiveFromPersisted(array $formConfig, array $persistedConfig): array
-    {
-        foreach ($this->sensitiveFields() as $field) {
-            if (empty($formConfig[$field]) && ! empty($persistedConfig[$field])) {
-                $formConfig[$field] = $persistedConfig[$field];
-            }
-        }
-
-        return $formConfig;
-    }
-
-    /**
-     * Encrypt sensitive fields, optionally preserving existing encrypted values.
-     *
-     * @param  array<string, mixed>  $config
-     * @param  array<string, mixed>  $persistedEncrypted
-     * @return array<string, mixed>
-     */
-    public function encryptSensitiveFields(array $config, array $persistedEncrypted = []): array
-    {
-        foreach ($this->sensitiveFields() as $field) {
-            if (! empty($config[$field])) {
-                $config[$field] = Crypt::encryptString($config[$field]);
-            } elseif (! empty($persistedEncrypted[$field])) {
-                $config[$field] = $persistedEncrypted[$field];
-            }
-        }
-
-        return $config;
     }
 }

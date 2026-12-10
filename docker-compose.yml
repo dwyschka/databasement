@@ -18,10 +18,10 @@ services:
     environment:
       TZ: UTC
       XDG_CONFIG_HOME: /tmp
-      # UID/GID for the application user (defaults to 1000:1000)
+      # PUID/PGID for the application user (defaults to 1000:1000)
       # Set these to match your host user for proper file permissions
-      UID: 1000
-      GID: 1000
+      PUID: 1000
+      PGID: 1000
     depends_on:
       - rustfs
 
@@ -32,18 +32,30 @@ services:
     volumes:
       - .:/app
       - app-data:/data
-    command: sh -c "php artisan db:wait --check-migrations && php artisan queue:work --queue=backups,default --tries=3 --timeout=3600 --sleep=3 --max-jobs=1000"
-    restart: unless-stopped
     environment:
       TZ: UTC
-      UID: 1000
-      GID: 1000
+      ENABLE_QUEUE_WORKER: "true"
+      ENABLE_WEB_SERVER: "false"
+      ENABLE_SCHEDULER: "false"
+      PUID: 1000
+      PGID: 1000
     depends_on:
       - app
       - rustfs
 
+#  agent:
+#    image: davidcrty/databasement-php
+#    restart: unless-stopped
+#    environment:
+#      DATABASEMENT_URL: 'http://app:2226'
+#      DATABASEMENT_AGENT_TOKEN: ''
+#    volumes:
+#      - .:/app
+#    depends_on:
+#      - app
+
   mysql:
-    image: mysql:8.0
+    image: mysql:8.4
     container_name: databasement-mysql
     environment:
       MYSQL_ROOT_PASSWORD: root
@@ -58,8 +70,10 @@ services:
       timeout: 5s
       retries: 5
 
+  # Separate from `mysql` because the two are dumped by different clients:
+  # MySQL servers by Oracle's mysqldump, MariaDB by mariadb-dump.
   mariadb:
-    image: mariadb:11
+    image: mariadb:11.8
     container_name: databasement-mariadb
     environment:
       MARIADB_ROOT_PASSWORD: root
@@ -69,7 +83,7 @@ services:
     volumes:
       - mariadb-data:/var/lib/mysql
     healthcheck:
-      test: [ "CMD", "mariadb-admin", "ping", "-h", "localhost", "-u", "root", "-proot" ]
+      test: [ "CMD", "healthcheck.sh", "--connect", "--innodb_initialized" ]
       interval: 10s
       timeout: 5s
       retries: 5

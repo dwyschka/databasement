@@ -2,7 +2,6 @@
 
 namespace App\Models;
 
-// use Illuminate\Contracts\Auth\MustVerifyEmail;
 use Database\Factories\UserFactory;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Database\Eloquent\Factories\HasFactory;
@@ -10,6 +9,7 @@ use Illuminate\Database\Eloquent\Relations\BelongsToMany;
 use Illuminate\Database\Eloquent\Relations\HasMany;
 use Illuminate\Foundation\Auth\User as Authenticatable;
 use Illuminate\Notifications\Notifiable;
+use Illuminate\Support\Collection;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Str;
 use Laravel\Fortify\TwoFactorAuthenticatable;
@@ -26,8 +26,7 @@ class User extends Authenticatable
 
     /**
      * The email address of the demo user. In demo mode the account with this
-     * exact address is the read-only demo user (see isDemo()); there is no
-     * dedicated "demo" role.
+     * exact address is the read-only demo user (see isDemo()).
      */
     public const DEMO_EMAIL = 'demo@example.com';
 
@@ -128,6 +127,35 @@ class User extends Authenticatable
     }
 
     /**
+     * The super admins' ids, locked until the transaction ends: whoever demotes
+     * or deletes one then sees the others as they are.
+     *
+     * @return Collection<int, int>
+     */
+    public static function lockSuperAdmins(): Collection
+    {
+        return static::query()->where('super_admin', true)->orderBy('id')->lockForUpdate()->pluck('id');
+    }
+
+    /**
+     * Whether the current request's authentication covers the given ability.
+     *
+     * True for session/web auth (no access token) or a token granted `['*']`
+     * or the explicit ability; false for a real, scoped-out
+     * PersonalAccessToken. Sanctum's TransientToken (first-party SPA/session
+     * requests) always reports can() === true, so it naturally passes through
+     * as covered without needing special-casing. Wrapped in optional() because
+     * currentAccessToken() is null at runtime for plain session/web auth even
+     * though Sanctum's generic-based PHPDoc claims it's always non-null.
+     */
+    public function tokenCovers(string $ability): bool
+    {
+        $token = optional($this->currentAccessToken());
+
+        return ($token->can('*') ?? true) || ($token->can($ability) ?? true);
+    }
+
+    /**
      * The name of the role assigned to the user in an organization (built-in or
      * custom), or null if none.
      */
@@ -200,8 +228,8 @@ class User extends Authenticatable
 
     /**
      * Whether this is the demo account: demo mode must be enabled and the email
-     * must match the fixed demo address. Deliberately independent of roles —
-     * there is no "demo" role.
+     * must match the fixed demo address. Deliberately independent of roles, so
+     * the read-only restrictions hold whatever the demo role grants.
      */
     public function isDemo(): bool
     {

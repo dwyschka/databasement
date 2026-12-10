@@ -31,6 +31,16 @@ class DatabaseServerPolicy
     }
 
     /**
+     * Determine whether the user can list database servers across every
+     * organization. Cross-tenant visibility is a global concern, so it is
+     * reserved for super admins rather than a catalogue ability.
+     */
+    public function viewAcrossOrganizations(User $user): bool
+    {
+        return $user->isSuperAdmin();
+    }
+
+    /**
      * Determine whether the user can view the create/edit form.
      * Demo users can view forms but not submit them.
      */
@@ -40,7 +50,7 @@ class DatabaseServerPolicy
             return false;
         }
 
-        return $user->isDemo() || $user->can(Ability::ManageDatabaseServers->value);
+        return $user->tokenCovers(Ability::ManageDatabaseServers->value) && ($user->isDemo() || $user->can(Ability::ManageDatabaseServers->value));
     }
 
     /**
@@ -83,7 +93,7 @@ class DatabaseServerPolicy
             return false;
         }
 
-        return $user->isDemo() || $user->can(Ability::UseAdminer->value);
+        return $user->tokenCovers(Ability::UseAdminer->value) && ($user->isDemo() || $user->can(Ability::UseAdminer->value));
     }
 
     /**
@@ -106,11 +116,7 @@ class DatabaseServerPolicy
             return false;
         }
 
-        if ($databaseServer->backups_enabled === false || $databaseServer->backups->isEmpty()) {
-            return false;
-        }
-
-        return $user->isDemo() || $user->can(Ability::RunBackups->value);
+        return $user->tokenCovers(Ability::RunBackups->value) && ($user->isDemo() || $user->can(Ability::RunBackups->value));
     }
 
     /**
@@ -119,6 +125,7 @@ class DatabaseServerPolicy
     public function restore(User $user, DatabaseServer $databaseServer): bool
     {
         return $this->ownedByCurrentOrganization($databaseServer->organization_id)
+            && $user->tokenCovers(Ability::OperateRestores->value)
             && ($user->isDemo() || $user->can(Ability::OperateRestores->value));
     }
 }

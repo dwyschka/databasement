@@ -29,21 +29,6 @@ readonly class SafeDumpFlags implements ValidationRule
     public const string PATTERN = '/\A[a-zA-Z0-9\s\-\_\=\.\/\,\:\*\?\%\+\@]+\z/';
 
     /**
-     * mysqldump / mariadb-dump — the two clients' options overlap closely
-     * enough (both descend from the same original tool) that one deny list
-     * applies to both; a name denied here but absent from one client's own
-     * option table is simply never offered by that client.
-     */
-    private const array MYSQL_FAMILY_DENIED = [
-        '--result-file', '-r',   // the dump itself
-        '--tab', '-T',           // one .sql file per table, into a directory
-        '--dir', '-D',           // directory-format backup (MariaDB 11+)
-        '--log-error',           // warnings and errors
-        '--defaults-file', '--defaults-extra-file', // options, --result-file among them
-        '--plugin-dir',          // client-side plugins, loaded as code
-    ];
-
-    /**
      * Options that let the caller choose a path the dump client writes, or one
      * it loads further options or code from. Short forms are listed alongside
      * the long ones they abbreviate. Every spelling here was checked against
@@ -52,8 +37,15 @@ readonly class SafeDumpFlags implements ValidationRule
      * @var array<string, list<string>>
      */
     private const DENIED = [
-        DatabaseType::MYSQL->value => self::MYSQL_FAMILY_DENIED,
-        DatabaseType::MARIADB->value => self::MYSQL_FAMILY_DENIED,
+        // mariadb-dump
+        DatabaseType::MYSQL->value => [
+            '--result-file', '-r',   // the dump itself
+            '--tab', '-T',           // one .sql file per table, into a directory
+            '--dir', '-D',           // directory-format backup (MariaDB 11+)
+            '--log-error',           // warnings and errors
+            '--defaults-file', '--defaults-extra-file', '--defaults-group-suffix', // options, --result-file among them
+            '--plugin-dir',          // client-side plugins, loaded as code
+        ],
         // pg_dump
         DatabaseType::POSTGRESQL->value => [
             '--file', '-f',          // output file or directory
@@ -77,6 +69,25 @@ readonly class SafeDumpFlags implements ValidationRule
             '/profile', '/pr',       // publish profile, TargetFile among its settings
         ],
     ];
+
+    /**
+     * Engines whose client accepts any unambiguous prefix of a long option
+     * name, as getopt_long and MySQL's my_getopt both do: `--result-f` is
+     * `--result-file` to mariadb-dump, and `--fi` is `--file` to pg_dump.
+     *
+     * The other clients match long names whole, and sqlpackage's `/p:` is a
+     * common property setting that merely starts like `/profile`.
+     */
+    private const array ABBREVIATING = [
+        DatabaseType::MYSQL,
+        DatabaseType::POSTGRESQL,
+    ];
+
+    /**
+     * Prefixes my_getopt strips from a long name before looking it up, so
+     * `--loose-result-file` names `--result-file`.
+     */
+    private const string MYSQL_OPTION_PREFIXES = '/\A--(?:(?:loose|skip|disable|enable|maximum)-)+/';
 
     public function __construct(private ?DatabaseType $type) {}
 
@@ -107,6 +118,11 @@ readonly class SafeDumpFlags implements ValidationRule
      * Both `--result-file=path` and `--result-file path` reduce to the same
      * name here, since the name is always its own whitespace-delimited token.
      *
+     * A long name also matches when it is an abbreviation of a denied one, on
+     * the engines whose client expands abbreviations. An abbreviation shared
+     * with an allowed option is refused too, although the client would reject
+     * it as ambiguous anyway.
+     *
      * Long names are compared case-insensitively, which only ever refuses more
      * than the client would accept. Short ones are compared as written, because
      * their case is what distinguishes them: to mariadb-dump `-R` is
@@ -121,13 +137,39 @@ readonly class SafeDumpFlags implements ValidationRule
             return null;
         }
 
+        $abbreviating = in_array($type, self::ABBREVIATING, true);
+
         foreach (self::tokenize($flags) as $token) {
-            if (array_intersect(self::optionNames($token, $type), $denied) !== []) {
-                return $token;
+            foreach (self::optionNames($token, $type) as $name) {
+                if (self::isDenied($name, $denied, $abbreviating)) {
+                    return $token;
+                }
             }
         }
 
         return null;
+    }
+
+    /**
+     * @param  list<string>  $denied
+     */
+    private static function isDenied(string $name, array $denied, bool $abbreviating): bool
+    {
+        if (in_array($name, $denied, true)) {
+            return true;
+        }
+
+        if (! $abbreviating || ! str_starts_with($name, '--') || strlen($name) <= 2) {
+            return false;
+        }
+
+        foreach ($denied as $option) {
+            if (str_starts_with($option, $name)) {
+                return true;
+            }
+        }
+
+        return false;
     }
 
     /**
@@ -144,11 +186,15 @@ readonly class SafeDumpFlags implements ValidationRule
      * client's full option table, so a value whose text happens to contain a
      * denied letter is refused as well.
      *
-     * The MySQL and MariaDB clients read `_` and `-` as the same character in a
-     * long name, so `--result_file` reaches the same code as `--result-file`
-     * (the mariadb-dump command relies on this itself, passing `--skip_ssl`).
-     * No other client here does: pg_dump, mongodump and redis-cli all refuse
-     * the underscored spelling outright.
+     * The MySQL clients read `_` and `-` as the same character in a long name,
+     * so `--result_file` reaches the same code as `--result-file` (the dump
+     * command relies on this itself, passing `--skip_ssl`). No other client
+     * here does: pg_dump, mongodump and redis-cli all refuse the underscored
+     * spelling outright.
+     *
+     * my_getopt also reads a long name behind a `--loose-`, `--skip-`,
+     * `--disable-`, `--enable-` or `--maximum-` prefix, so for MySQL the name
+     * with those removed is returned as well.
      *
      * @return list<string>
      */
@@ -161,7 +207,14 @@ readonly class SafeDumpFlags implements ValidationRule
         if (str_starts_with($token, '--')) {
             $name = strtolower(strstr($token, '=', true) ?: $token);
 
-            return [in_array($type, [DatabaseType::MYSQL, DatabaseType::MARIADB], true) ? str_replace('_', '-', $name) : $name];
+            if ($type !== DatabaseType::MYSQL) {
+                return [$name];
+            }
+
+            $name = str_replace('_', '-', $name);
+            $unprefixed = (string) preg_replace(self::MYSQL_OPTION_PREFIXES, '--', $name);
+
+            return array_values(array_unique([$name, $unprefixed]));
         }
 
         if (! str_starts_with($token, '-')) {

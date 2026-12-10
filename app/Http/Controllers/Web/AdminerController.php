@@ -41,14 +41,17 @@ class AdminerController extends Controller
     private function buildCredentials(DatabaseServer $server): array
     {
         $driver = match ($server->database_type) { // @phpstan-ignore match.unhandled (supportsAdminer() filters unsupported types)
-            DatabaseType::MYSQL, DatabaseType::MARIADB => 'server',
+            DatabaseType::MYSQL => 'server',
             DatabaseType::POSTGRESQL => 'pgsql',
             DatabaseType::SQLITE => 'sqlite',
         };
 
-        $serverAddress = $server->database_type === DatabaseType::SQLITE
-            ? ''
-            : $server->host.':'.$server->port;
+        // Adminer's MySQL driver reads a non-numeric suffix as the socket.
+        $serverAddress = match (true) {
+            $server->database_type === DatabaseType::SQLITE => '',
+            $server->database_type === DatabaseType::MYSQL && DatabaseType::MYSQL->isSocketHost($server->host) => 'localhost:'.$server->host,
+            default => $server->host.':'.$server->port,
+        };
 
         $db = '';
         $databaseNames = $server->resolveDatabaseNames();

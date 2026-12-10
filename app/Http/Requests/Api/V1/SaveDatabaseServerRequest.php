@@ -8,12 +8,14 @@ use App\Enums\VolumeType;
 use App\Models\Backup;
 use App\Models\DatabaseServer;
 use App\Models\Volume;
-use App\Rules\MaxBytes;
+use App\Rules\ExcludedTableNames;
+use App\Rules\SafeDatabaseName;
 use App\Rules\SafeDatabasePath;
 use App\Rules\SafeDumpFlags;
-use App\Rules\SafeHost;
 use App\Rules\SafePath;
 use App\Services\CurrentOrganization;
+use App\Support\DatabaseConnection\ConnectionInput;
+use App\Support\DatabaseConnection\ConnectionRules;
 use Illuminate\Contracts\Validation\ValidationRule;
 use Illuminate\Foundation\Http\FormRequest;
 use Illuminate\Validation\Rule;
@@ -67,39 +69,16 @@ class SaveDatabaseServerRequest extends FormRequest
             'dump_flags' => ['nullable', 'string', 'max:500', new SafeDumpFlags($databaseType)],
         ];
 
-        if (in_array($type, ['mysql', 'postgres', 'mongodb', 'redis'])) {
-            $rules['host'] = ['required', 'string', 'max:255', new SafeHost];
-            $rules['port'] = 'required|integer|min:1|max:65535';
+        if ($databaseType !== null) {
+            $rules = array_merge($rules, ConnectionRules::for($databaseType)->rules(ConnectionInput::fromArray($this->all())));
         }
 
-        if (in_array($type, ['mysql', 'postgres'])) {
-            $rules['username'] = 'required|string|max:255';
-            $rules['password'] = 'nullable';
-        }
+        if ($this->backupsEnabled()) {
+            /** @var DatabaseServer|null $existing */
+            $existing = $this->route('database_server');
 
-        if ($type === 'postgres') {
-            $rules['dump_format'] = ['nullable', 'string', Rule::in(['plain', 'custom'])];
-            $rules['dump_privileges'] = 'boolean';
-            $rules['connection_database'] = ['nullable', 'string', new MaxBytes(63), 'regex:'.DatabaseType::IDENTIFIER_PATTERN];
-        }
-
-        if (in_array($type, ['mongodb', 'redis'])) {
-            $rules['username'] = 'nullable|string|max:255';
-            $rules['password'] = 'nullable';
-        }
-
-        if ($type === 'mongodb') {
-            $rules['auth_source'] = 'nullable|string|max:255';
-        }
-
-        /** @var DatabaseServer|null $existing */
-        $existing = $this->route('database_server');
-        $backupsEnabled = $this->has('backups_enabled')
-            ? $this->boolean('backups_enabled')
-            : ($existing !== null ? $existing->backups_enabled : true);
-
-        if ($backupsEnabled) {
             $rules['backups'] = 'required|array|min:1';
+            $rules['backups.*.id'] = ['nullable', 'string', Rule::exists('backups', 'id')->where('database_server_id', $existing?->id)];
             $rules['backups.*.volume_ids'] = 'required|array|min:1';
             $rules['backups.*.volume_ids.*'] = ['required', Rule::exists('volumes', 'id')->where('organization_id', app(CurrentOrganization::class)->id())];
             $rules['backups.*.path'] = ['nullable', 'string', 'max:255', new SafePath];
@@ -110,14 +89,22 @@ class SaveDatabaseServerRequest extends FormRequest
             $rules['backups.*.gfs_keep_weekly'] = 'nullable|integer|min:0|max:52';
             $rules['backups.*.gfs_keep_monthly'] = 'nullable|integer|min:0|max:24';
 
-            if ($type === 'sqlite') {
+            if ($databaseType?->identifiesDatabasesByPath() ?? false) {
                 $rules['backups.*.database_names'] = 'required|array|min:1';
-                $rules['backups.*.database_names.*'] = ['required', 'string', 'max:1000', new SafeDatabasePath];
-            } elseif (in_array($type, ['mysql', 'postgres', 'mongodb'])) {
+                $rules['backups.*.database_names.*'] = [
+                    'required', 'string', 'max:1000',
+                    new SafeDatabasePath(allowBackslashes: $databaseType === DatabaseType::FIREBIRD),
+                ];
+            } elseif ($databaseType !== null && $databaseType !== DatabaseType::REDIS) {
                 $rules['backups.*.database_selection_mode'] = ['required', 'string', Rule::in(array_map(fn (DatabaseSelectionMode $m) => $m->value, DatabaseSelectionMode::cases()))];
                 $rules['backups.*.database_names'] = 'nullable|array';
-                $rules['backups.*.database_names.*'] = 'string|max:255';
+                $rules['backups.*.database_names.*'] = ['string', 'max:255', new SafeDatabaseName];
                 $rules['backups.*.database_include_pattern'] = 'nullable|string|max:500';
+            }
+
+            if ($databaseType?->supportsExcludedTables() ?? false) {
+                $rules['backups.*.excluded_tables'] = ['nullable', 'array', 'max:'.ExcludedTableNames::MAX_NAMES];
+                $rules['backups.*.excluded_tables.*'] = ['string', 'max:'.ExcludedTableNames::MAX_NAME_LENGTH, 'regex:'.ExcludedTableNames::PATTERN];
             }
         }
 
@@ -127,15 +114,12 @@ class SaveDatabaseServerRequest extends FormRequest
     public function withValidator(Validator $validator): void
     {
         $validator->after(function (Validator $validator) {
-            /** @var DatabaseServer|null $existing */
-            $existing = $this->route('database_server');
-            $backupsEnabled = $this->has('backups_enabled')
-                ? $this->boolean('backups_enabled')
-                : ($existing !== null ? $existing->backups_enabled : true);
-
-            if (! $backupsEnabled) {
+            if (! $this->backupsEnabled()) {
                 return;
             }
+
+            /** @var DatabaseServer|null $existing */
+            $existing = $this->route('database_server');
 
             $backups = $this->input('backups', []);
 
@@ -151,6 +135,20 @@ class SaveDatabaseServerRequest extends FormRequest
                 $this->validateBackupEntry($validator, $index, is_array($backup) ? $backup : [], $isAgent);
             }
         });
+    }
+
+    /**
+     * Whether the saved server will run backups: an omitted flag keeps the
+     * existing server's setting, and a new server defaults to enabled.
+     */
+    private function backupsEnabled(): bool
+    {
+        /** @var DatabaseServer|null $existing */
+        $existing = $this->route('database_server');
+
+        return $this->has('backups_enabled')
+            ? $this->boolean('backups_enabled')
+            : ($existing !== null ? $existing->backups_enabled : true);
     }
 
     /**

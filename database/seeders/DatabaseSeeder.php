@@ -19,6 +19,12 @@ class DatabaseSeeder extends Seeder
      */
     public function run(): void
     {
+        if (User::where('email', 'admin@example.com')->exists()) {
+            $this->command?->info('Database already seeded, skipping.');
+
+            return;
+        }
+
         // Default organization
         $defaultOrg = Organization::firstOrCreate(
             ['is_default' => true],
@@ -107,12 +113,13 @@ class DatabaseSeeder extends Seeder
             'organization_id' => $defaultOrg->id,
         ]);
 
-        // MariaDB server (from docker-compose)
+        // MariaDB server (from docker-compose) — its own entry because MariaDB and
+        // MySQL servers are dumped by different clients
         $mariadb = DatabaseServer::create([
             'name' => 'Local MariaDB',
             'host' => 'mariadb',
             'port' => 3306,
-            'database_type' => 'mariadb',
+            'database_type' => 'mysql',
             'username' => 'root',
             'password' => 'root',
             'organization_id' => $defaultOrg->id,

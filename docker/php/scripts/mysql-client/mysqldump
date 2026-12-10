@@ -1,4 +1,5 @@
 #!/bin/sh
-exec /opt/firebird/compat/ld.so \
-    --library-path /opt/mysql/lib:/opt/firebird/compat \
-    /opt/mysql/bin/mysqldump "$@"
+exec /opt/mysql-client/compat/ld.so \
+    --library-path /opt/mysql-client/compat \
+    /opt/mysql-client/libexec/mysqldump \
+    --plugin-dir=/opt/mysql-client/plugin "$@"
