@@ -20,6 +20,8 @@ use App\Http\Controllers\Web\Configuration\OrganizationMergeController;
 use App\Http\Controllers\Web\Configuration\RoleController;
 use App\Http\Controllers\Web\Configuration\SnapshotCleanupController;
 use App\Http\Controllers\Web\Configuration\SnapshotFileVerificationController;
+use App\Http\Controllers\Web\Configuration\WebhookController;
+use App\Http\Controllers\Web\Configuration\WebhookTestController;
 use App\Http\Controllers\Web\Dashboard\DashboardController;
 use App\Http\Controllers\Web\DatabaseServer\DatabaseDiscoveryController;
 use App\Http\Controllers\Web\DatabaseServer\DatabaseServerAdminerSessionController;
@@ -150,6 +152,16 @@ Route::middleware(['auth'])->group(function () {
         ->name('notification-channels.destroy');
     Route::post('configuration/notification/channels/{channel}/test', [NotificationChannelTestController::class, 'store'])
         ->name('notification-channel-tests.store');
+    Route::get('configuration/webhooks', [WebhookController::class, 'index'])
+        ->name('configuration.webhooks');
+    Route::post('configuration/webhooks', [WebhookController::class, 'store'])
+        ->name('webhooks.store');
+    Route::put('configuration/webhooks/{webhook}', [WebhookController::class, 'update'])
+        ->name('webhooks.update');
+    Route::delete('configuration/webhooks/{webhook}', [WebhookController::class, 'destroy'])
+        ->name('webhooks.destroy');
+    Route::post('configuration/webhooks/{webhook}/test', [WebhookTestController::class, 'store'])
+        ->name('webhook-tests.store');
     Route::get('configuration/authentication', [AuthenticationConfigurationController::class, 'show'])
         ->name('configuration.authentication');
     Route::get('configuration/roles', [RoleController::class, 'index'])

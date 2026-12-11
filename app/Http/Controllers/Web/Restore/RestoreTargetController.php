@@ -3,10 +3,12 @@
 namespace App\Http\Controllers\Web\Restore;
 
 use App\Enums\DatabaseType;
+use App\Enums\WebhookEvent;
 use App\Http\Controllers\Controller;
 use App\Http\Requests\Web\Restore\ShowRestoreTargetRequest;
 use App\Models\DatabaseServer;
 use App\Models\SnapshotFile;
+use App\Models\Webhook;
 use App\Queries\RestoreOptionsQuery;
 use App\Services\Backup\Databases\DatabaseProvider;
 use Illuminate\Http\JsonResponse;
@@ -36,6 +38,14 @@ class RestoreTargetController extends Controller
                 : $snapshot->database_name),
             'files' => $snapshot === null ? [] : RestoreOptionsQuery::sourceCopies($snapshot, $target)
                 ->map(fn (SnapshotFile $file) => ['value' => $file->id, 'label' => $file->volume->name])
+                ->values(),
+            // The webhooks this restore can call, i.e. those listening to restores.
+            'webhooks' => Webhook::query()
+                ->where('enabled', true)
+                ->orderBy('name')
+                ->get()
+                ->filter(fn (Webhook $webhook) => $webhook->handles(WebhookEvent::RestoreSuccess) || $webhook->handles(WebhookEvent::RestoreFailed))
+                ->map(fn (Webhook $webhook) => ['value' => $webhook->id, 'label' => $webhook->name])
                 ->values(),
         ]);
     }

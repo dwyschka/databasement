@@ -19,6 +19,9 @@ class UpdateScheduledRestoreAction
      */
     public function handle(ScheduledRestore $scheduledRestore, array $attributes): ScheduledRestore
     {
+        $webhookIds = $attributes['webhook_ids'] ?? null;
+        unset($attributes['webhook_ids']);
+
         if (array_key_exists('options', $attributes)) {
             $attributes['options'] = RestoreOptions::fromArray((array) ($attributes['options'] ?? []))->toArray() ?: null;
         }
@@ -30,6 +33,10 @@ class UpdateScheduledRestoreAction
         }
 
         $scheduledRestore->save();
+
+        if (is_array($webhookIds)) {
+            $scheduledRestore->webhooks()->sync($webhookIds);
+        }
 
         return $scheduledRestore;
     }

@@ -46,6 +46,9 @@ trait ValidatesBackupConfigurations
             $prefix.'backup_schedule_id' => 'required|exists:backup_schedules,id',
             $prefix.'retention_policy' => 'required|string|in:'.implode(',', Backup::RETENTION_POLICIES),
             $prefix.'exclude_tables' => 'boolean',
+            // Webhooks called when a dump of this configuration finishes or fails.
+            $prefix.'webhook_ids' => ['nullable', 'array'],
+            $prefix.'webhook_ids.*' => ['string', Rule::exists('webhooks', 'id')],
         ];
 
         $retentionPolicy = $entry['retention_policy'] ?? Backup::RETENTION_DAYS;

@@ -3,6 +3,7 @@ import type { BackupConfiguration } from '@/components/database-server/backup-co
 import type { NotificationTriggerValue } from '@/components/database-server/notification-indicator';
 import type { DatabaseTypeValue } from '@/components/database-type-icon';
 import type { NotificationChannelTypeValue } from '@/components/notification-channel-type-icon';
+import type { SelectOption } from '@/components/ui/select';
 
 /**
  * A database type as the server form offers it (`DatabaseTypeResource`): the
@@ -32,6 +33,8 @@ export type SshConfigMode = 'existing' | 'create';
 export interface BackupEntry {
     id: string | null;
     volume_ids: string[];
+    /** Webhooks called when this configuration's dump finishes or fails. */
+    webhook_ids: string[];
     path: string;
     backup_schedule_id: string;
     retention_policy: RetentionPolicy;
@@ -141,6 +144,8 @@ export interface ServerFormOptions {
     schedules: ScheduleOption[];
     sshConfigs: SshConfigOption[];
     notificationChannels: NotificationChannelOption[];
+    /** The webhooks a backup configuration can call when its dump finishes. */
+    webhooks: SelectOption[];
     datePlaceholders: Record<string, string>;
     newBackup: BackupEntry;
 }

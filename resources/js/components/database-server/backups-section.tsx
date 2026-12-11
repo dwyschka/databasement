@@ -81,6 +81,7 @@ export function BackupsSection({ data, errors, update, type, options, showToggle
                                 error={(field) => errors[`backups.${index}.${field}`] ?? errors[`backups.${index}.${field}.0`]}
                                 volumes={options.volumes}
                                 schedules={options.schedules}
+                                webhooks={options.webhooks}
                                 datePlaceholders={options.datePlaceholders}
                                 defaults={options.newBackup}
                                 useAgent={data.use_agent}

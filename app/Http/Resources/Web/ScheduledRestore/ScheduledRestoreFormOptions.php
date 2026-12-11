@@ -3,8 +3,10 @@
 namespace App\Http\Resources\Web\ScheduledRestore;
 
 use App\Enums\DatabaseType;
+use App\Enums\WebhookEvent;
 use App\Models\BackupSchedule;
 use App\Models\DatabaseServer;
+use App\Models\Webhook;
 use App\Queries\RestoreOptionsQuery;
 
 /**
@@ -15,7 +17,7 @@ use App\Queries\RestoreOptionsQuery;
 class ScheduledRestoreFormOptions
 {
     /**
-     * @return array{schedules: array<int, array{value: string, label: string}>, sources: array<int, array{value: string, label: string, databases: array<int, string>, targetIds: array<int, string>}>, targets: array<int, array{value: string, label: string}>}
+     * @return array{schedules: array<int, array{value: string, label: string}>, webhooks: array<int, array{value: string, label: string}>, sources: array<int, array{value: string, label: string, databases: array<int, string>, targetIds: array<int, string>}>, targets: array<int, array{value: string, label: string}>}
      */
     public static function make(): array
     {
@@ -31,6 +33,15 @@ class ScheduledRestoreFormOptions
                 ->orderBy('name')
                 ->get(['id', 'name', 'expression'])
                 ->map(fn (BackupSchedule $schedule) => ['value' => $schedule->id, 'label' => $schedule->displayLabel()])
+                ->values()
+                ->all(),
+            // The webhooks this scheduled restore can call, i.e. those listening to restores.
+            'webhooks' => Webhook::query()
+                ->where('enabled', true)
+                ->orderBy('name')
+                ->get()
+                ->filter(fn (Webhook $webhook) => $webhook->handles(WebhookEvent::RestoreSuccess) || $webhook->handles(WebhookEvent::RestoreFailed))
+                ->map(fn (Webhook $webhook) => ['value' => $webhook->id, 'label' => $webhook->name])
                 ->values()
                 ->all(),
             'sources' => $sources

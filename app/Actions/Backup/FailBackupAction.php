@@ -6,6 +6,7 @@ use App\Enums\BackupJobStatus;
 use App\Exceptions\Backup\JobCancelledException;
 use App\Models\Snapshot;
 use App\Services\NotificationService;
+use App\Services\Webhooks\WebhookDispatcher;
 use Lorisleiva\Actions\Concerns\AsFake;
 use Lorisleiva\Actions\Concerns\AsObject;
 use Throwable;
@@ -16,6 +17,7 @@ class FailBackupAction
 
     public function __construct(
         private NotificationService $notificationService,
+        private WebhookDispatcher $webhooks,
     ) {}
 
     /**
@@ -40,6 +42,8 @@ class FailBackupAction
         }
 
         $this->notificationService->notifyBackupFailed($snapshot, $exception);
+
+        $this->webhooks->backupFailed($snapshot);
 
         return true;
     }

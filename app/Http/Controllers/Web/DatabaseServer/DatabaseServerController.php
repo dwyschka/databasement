@@ -204,6 +204,7 @@ class DatabaseServerController extends Controller
             'schedules' => fn () => DatabaseServerFormOptions::schedules(),
             'sshConfigs' => fn () => DatabaseServerFormOptions::sshConfigs(),
             'notificationChannels' => fn () => DatabaseServerFormOptions::notificationChannels(),
+            'webhooks' => fn () => DatabaseServerFormOptions::webhooks(),
             'datePlaceholders' => DatabaseServerFormOptions::datePlaceholders(),
             'newBackup' => fn () => BackupConfigurationFormResource::defaults(BackupSchedule::query()->where('name', 'Daily')->value('id')),
         ];

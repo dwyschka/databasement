@@ -51,6 +51,7 @@ class SyncBackupConfigurationsAction
 
                 $existingId = $entry['id'] ?? null;
                 $volumeIds = array_values(array_filter((array) ($entry['volume_ids'] ?? [])));
+                $webhookIds = array_values(array_filter((array) ($entry['webhook_ids'] ?? [])));
 
                 /** @var array<string, mixed> $data */
                 if ($existingId !== null) {
@@ -63,6 +64,7 @@ class SyncBackupConfigurationsAction
                 }
 
                 $backup->volumes()->sync($volumeIds);
+                $backup->webhooks()->sync($webhookIds);
             }
 
             $toDelete = array_diff($existing->keys()->all(), $submittedIds);

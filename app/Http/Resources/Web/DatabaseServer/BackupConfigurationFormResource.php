@@ -22,6 +22,7 @@ class BackupConfigurationFormResource extends WebResource
         return [
             'id' => $this->id,
             'volume_ids' => $this->volumes->pluck('id')->all(),
+            'webhook_ids' => $this->webhooks->pluck('id')->all(),
             'path' => $this->path ?? '',
             'backup_schedule_id' => $this->backup_schedule_id ?? '',
             'retention_policy' => $this->retention_policy ?? Backup::RETENTION_DAYS,
@@ -48,6 +49,7 @@ class BackupConfigurationFormResource extends WebResource
         return [
             'id' => null,
             'volume_ids' => [],
+            'webhook_ids' => [],
             'path' => '',
             'backup_schedule_id' => $scheduleId ?? '',
             'retention_policy' => Backup::RETENTION_DAYS,

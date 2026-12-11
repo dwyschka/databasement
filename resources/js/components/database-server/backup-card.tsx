@@ -2,6 +2,7 @@ import {
     ArchiveBoxArrowDownIcon,
     ArrowPathIcon,
     ArrowRightIcon,
+    BoltIcon,
     ClockIcon,
     Cog6ToothIcon,
     FolderIcon,
@@ -27,6 +28,7 @@ import { BackupRetention } from './backup-retention';
 import { BackupSummary } from './backup-summary';
 import { SubgroupHeading } from './form-section';
 import type { BackupEntry, ScheduleOption, SelectionMode, VolumeOption } from './types';
+import type { SelectOption } from '@/components/ui/select';
 
 export interface BackupCardProps extends BackupPartProps {
     position: number;
@@ -35,6 +37,7 @@ export interface BackupCardProps extends BackupPartProps {
     onRemove: () => void;
     volumes: VolumeOption[];
     schedules: ScheduleOption[];
+    webhooks: SelectOption[];
     datePlaceholders: Record<string, string>;
     defaults: BackupEntry;
     useAgent: boolean;
@@ -51,7 +54,7 @@ export interface BackupCardProps extends BackupPartProps {
  * keep it, with a summary of the plan.
  */
 export function BackupCard(props: BackupCardProps) {
-    const { entry, type, onChange, error, position, removable, onRemove, volumes, schedules, datePlaceholders, useAgent } = props;
+    const { entry, type, onChange, error, position, removable, onRemove, volumes, schedules, webhooks, datePlaceholders, useAgent } = props;
 
     const path = resolvePath(entry.path, datePlaceholders);
     const volumeNames = volumes.filter((volume) => entry.volume_ids.includes(volume.value)).map((volume) => volume.name);
@@ -193,6 +196,22 @@ export function BackupCard(props: BackupCardProps) {
                 </div>
 
                 <BackupRetention {...props} />
+
+                {webhooks.length > 0 && (
+                    <div className="space-y-3 border-t border-base-200 pt-6">
+                        <SubgroupHeading icon={BoltIcon}>{__('When the dump finishes')}</SubgroupHeading>
+                        <Choices
+                            label={__('Webhooks')}
+                            placeholder={__('No webhook — nothing is called')}
+                            hint={__('Called with what was dumped, so another system can start a sync. Manage them in Configuration → Webhooks.')}
+                            icon={BoltIcon}
+                            options={webhooks}
+                            value={entry.webhook_ids}
+                            error={error('webhook_ids')}
+                            onChange={(ids) => onChange({ webhook_ids: ids })}
+                        />
+                    </div>
+                )}
 
                 <div className="border-t border-base-200 pt-6">
                     <BackupSummary summary={{ complete: isComplete(entry, type), what, where, path, when, keep }} />

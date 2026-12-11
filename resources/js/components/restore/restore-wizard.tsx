@@ -11,6 +11,7 @@ import { RestoreDestination, emptyDestination, type DestinationValues } from '@/
 import { RestoreSummary } from '@/components/restore/restore-summary';
 import { SnapshotPicker, type RestorableSnapshot, type RestoreTargetSummary } from '@/components/restore/snapshot-picker';
 import { Button } from '@/components/ui/button';
+import { Choices } from '@/components/ui/choices';
 import { Modal } from '@/components/ui/modal';
 import { Select, type SelectOption } from '@/components/ui/select';
 import { useJsonAction } from '@/hooks/use-json-action';
@@ -42,6 +43,8 @@ interface TargetDetails {
     databases: string[];
     schemaName: string | null;
     files: SelectOption[];
+    /** The webhooks this restore can call when it finishes. */
+    webhooks: SelectOption[];
 }
 
 /** RestorableSnapshotController@show. */
@@ -74,6 +77,7 @@ function WizardBody({ request, onClose }: { request: RestoreWizardRequest; onClo
     const [targets, setTargets] = useState<SelectOption[]>([]);
     const [target, setTarget] = useState<TargetDetails | null>(null);
     const [fileId, setFileId] = useState<string | null>(null);
+    const [webhookIds, setWebhookIds] = useState<string[]>([]);
     const [values, setValues] = useState<DestinationValues>(() =>
         rerun
             ? {
@@ -217,6 +221,7 @@ function WizardBody({ request, onClose }: { request: RestoreWizardRequest; onClo
                 target_server_id: values.target_server_id,
                 schema_name: values.schema_name,
                 snapshot_file_id: fileId,
+                webhook_ids: webhookIds,
                 options: {
                     force_database: values.force_database,
                     owner_user: values.owner_user,
@@ -327,6 +332,18 @@ function WizardBody({ request, onClose }: { request: RestoreWizardRequest; onClo
                             customFormat={snapshot?.customFormat ?? null}
                             errors={errors}
                         />
+
+                        {(target?.webhooks ?? []).length > 0 && (
+                            <Choices
+                                label={__('Webhooks')}
+                                placeholder={__('No webhook — nothing is called')}
+                                hint={__('Called when this restore finishes or fails. Manage them in Configuration → Webhooks.')}
+                                options={target?.webhooks ?? []}
+                                value={webhookIds}
+                                error={errors.webhook_ids}
+                                onChange={setWebhookIds}
+                            />
+                        )}
 
                         {snapshot && (
                             <RestoreSummary

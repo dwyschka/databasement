@@ -126,6 +126,17 @@ describe('store', function () {
             ->and($scheduled->getOption('owner_user'))->toBe('webapp');
     });
 
+    test('the webhooks chosen in the form are attached to the scheduled restore', function () {
+        [$source, $target] = createRestoreServerPair('mysql');
+        $webhook = \App\Models\Webhook::factory()->create();
+
+        $this->actingAs(scheduledRestoreOperator())
+            ->post(route('scheduled-restores.store'), scheduledRestorePayload($source, $target, ['webhook_ids' => [$webhook->id]]))
+            ->assertSessionHasNoErrors();
+
+        expect(ScheduledRestore::where('name', 'Nightly refresh')->sole()->webhooks->pluck('id')->all())->toBe([$webhook->id]);
+    });
+
     test('the form\'s fields reach the action', function () {
         [$source, $target] = createRestoreServerPair('mysql');
         $payload = scheduledRestorePayload($source, $target, ['options' => ['owner_user' => 'webapp', 'parallel_restore' => true]]);

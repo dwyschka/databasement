@@ -1,0 +1,96 @@
+<?php
+
+use App\Actions\Backup\CompleteBackupAction;
+use App\Actions\Backup\FailBackupAction;
+use App\Actions\Restore\CompleteRestoreAction;
+use App\Actions\Restore\FailRestoreAction;
+use App\Enums\WebhookEvent;
+use App\Jobs\SendWebhookJob;
+use App\Models\Restore;
+use App\Models\Webhook;
+use Illuminate\Support\Facades\Queue;
+
+test('completing a backup queues its webhooks for the backup success event', function () {
+    Queue::fake();
+
+    $webhook = Webhook::factory()->events([WebhookEvent::BackupSuccess])->create();
+    $ignored = Webhook::factory()->events([WebhookEvent::RestoreFailed])->create();
+    $server = createDatabaseServer(['database_names' => ['app']]);
+    $backup = $server->backups->first();
+    $backup->webhooks()->attach($webhook->id);
+
+    $snapshot = pendingSnapshot($server);
+
+    CompleteBackupAction::run($snapshot);
+
+    Queue::assertPushed(SendWebhookJob::class, 1);
+    Queue::assertPushed(SendWebhookJob::class, fn (SendWebhookJob $job) => $job->webhookId === $webhook->id
+        && $job->event === WebhookEvent::BackupSuccess->value
+        && $job->payload['database'] === $snapshot->database_name
+        && $job->payload['snapshot']['id'] === $snapshot->id
+        && $job->payload['backup']['id'] === $backup->id);
+    Queue::assertNotPushed(SendWebhookJob::class, fn (SendWebhookJob $job) => $job->webhookId === $ignored->id);
+});
+
+test('failing a backup queues its webhooks for the backup failed event, not a disabled webhook', function () {
+    Queue::fake();
+
+    $webhook = Webhook::factory()->events([WebhookEvent::BackupFailed])->create();
+    $disabled = Webhook::factory()->events([WebhookEvent::BackupFailed])->disabled()->create();
+    $server = createDatabaseServer(['database_names' => ['app']]);
+    $backup = $server->backups->first();
+    $backup->webhooks()->attach([$webhook->id, $disabled->id]);
+
+    FailBackupAction::run(pendingSnapshot($server), new RuntimeException('dump failed'));
+
+    Queue::assertPushed(SendWebhookJob::class, 1);
+    Queue::assertPushed(SendWebhookJob::class, fn (SendWebhookJob $job) => $job->webhookId === $webhook->id
+        && $job->event === WebhookEvent::BackupFailed->value);
+});
+
+test('a restore calls the webhooks of the restore and of its scheduled restore', function () {
+    Queue::fake();
+
+    $onRestore = Webhook::factory()->events([WebhookEvent::RestoreSuccess])->create();
+    $onSchedule = Webhook::factory()->events([WebhookEvent::RestoreSuccess])->create();
+
+    $scheduledRestore = createScheduledRestore();
+    $scheduledRestore->webhooks()->attach($onSchedule->id);
+
+    $restore = restoreForScheduled($scheduledRestore);
+    $restore->webhooks()->attach($onRestore->id);
+
+    CompleteRestoreAction::run($restore);
+
+    Queue::assertPushed(SendWebhookJob::class, 2);
+    Queue::assertPushed(SendWebhookJob::class, fn (SendWebhookJob $job) => in_array($job->webhookId, [$onRestore->id, $onSchedule->id], true));
+});
+
+test('a failing restore is sent once, even to a webhook attached twice', function () {
+    Queue::fake();
+
+    $webhook = Webhook::factory()->events([WebhookEvent::RestoreFailed])->create();
+
+    $scheduledRestore = createScheduledRestore();
+    $scheduledRestore->webhooks()->attach($webhook->id);
+
+    $restore = restoreForScheduled($scheduledRestore);
+    $restore->webhooks()->attach($webhook->id);
+
+    FailRestoreAction::run($restore, new RuntimeException('restore failed'));
+
+    Queue::assertPushed(SendWebhookJob::class, 1);
+});
+
+/**
+ * A restore that belongs to a scheduled restore, as its run creates it.
+ */
+function restoreForScheduled(\App\Models\ScheduledRestore $scheduledRestore): Restore
+{
+    return Restore::factory()->withStatus('running')->create([
+        'snapshot_id' => \App\Models\Snapshot::factory()->forServer($scheduledRestore->sourceServer)->create()->id,
+        'target_server_id' => $scheduledRestore->target_server_id,
+        'schema_name' => 'restored_db',
+        'scheduled_restore_id' => $scheduledRestore->id,
+    ]);
+}

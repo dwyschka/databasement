@@ -79,6 +79,10 @@ Redis/Valkey restore is not currently supported. RDB file imports require direct
 
 All snapshots are decompressed with `gzip -d` before restore.
 
+## Webhooks
+
+A backup or a restore can call an HTTP endpoint when it finishes or fails — for instance to start a sync on another server. Webhooks are defined under **Configuration → Webhooks** and attached to a backup configuration, to a scheduled restore, or picked in the restore wizard; see [Webhooks](../self-hosting/configuration/webhooks.md) for the payload and how to verify its signature.
+
 ## Scheduled Restores
 
 You can replay the **latest completed snapshot** of a source database onto a target server on a recurring schedule — useful for keeping a staging or QA database refreshed from production.

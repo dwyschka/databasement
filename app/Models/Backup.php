@@ -176,4 +176,14 @@ class Backup extends Model
     {
         return $this->hasMany(Snapshot::class);
     }
+
+    /**
+     * The webhooks called when a dump of this configuration finishes or fails.
+     *
+     * @return BelongsToMany<Webhook, Backup>
+     */
+    public function webhooks(): BelongsToMany
+    {
+        return $this->belongsToMany(Webhook::class);
+    }
 }

@@ -8,6 +8,7 @@ use Illuminate\Database\Eloquent\Concerns\HasUlids;
 use Illuminate\Database\Eloquent\Factories\HasFactory;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
+use Illuminate\Database\Eloquent\Relations\BelongsToMany;
 use Illuminate\Database\Eloquent\Relations\HasMany;
 use Illuminate\Database\Eloquent\Relations\HasOne;
 
@@ -133,5 +134,15 @@ class ScheduledRestore extends Model
     public function restores(): HasMany
     {
         return $this->hasMany(Restore::class);
+    }
+
+    /**
+     * The webhooks called when a run of this scheduled restore finishes or fails.
+     *
+     * @return BelongsToMany<Webhook, ScheduledRestore>
+     */
+    public function webhooks(): BelongsToMany
+    {
+        return $this->belongsToMany(Webhook::class);
     }
 }

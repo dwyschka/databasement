@@ -133,6 +133,7 @@ describe('scheduled restores index', () => {
                 target_server_id: target!.value,
                 schema_name: 'staging_db',
                 backup_schedule_id: operator.form.schedules[0]!.value,
+                webhook_ids: [],
                 enabled: true,
                 options: { force_database: false, owner_user: '', parallel_restore: false, post_restore_queries: '' },
             },

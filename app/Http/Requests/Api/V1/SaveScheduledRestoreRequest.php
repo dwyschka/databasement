@@ -28,6 +28,8 @@ class SaveScheduledRestoreRequest extends FormRequest
             'options.owner_user' => ['nullable', 'string', 'max:255'],
             'options.post_restore_queries' => ['nullable', 'string', 'max:20000'],
             'enabled' => ['sometimes', 'boolean'],
+            'webhook_ids' => ['nullable', 'array'],
+            'webhook_ids.*' => ['string', 'exists:webhooks,id'],
         ];
     }
 

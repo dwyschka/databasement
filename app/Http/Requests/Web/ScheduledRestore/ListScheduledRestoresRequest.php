@@ -72,7 +72,7 @@ class ListScheduledRestoresRequest extends FormRequest
         $filters = $this->filterValues();
 
         return ScheduledRestore::query()
-            ->with(['sourceServer', 'targetServer', 'backupSchedule', 'lastRestore.job'])
+            ->with(['sourceServer', 'targetServer', 'backupSchedule', 'webhooks', 'lastRestore.job'])
             ->whereHas('targetServer')
             ->when($search !== '', fn (Builder $query) => $query->where(function (Builder $query) use ($search) {
                 $query->whereRaw('name LIKE ?', ['%'.$search.'%'])

@@ -4,6 +4,7 @@ use App\Actions\Backup\SyncBackupConfigurationsAction;
 use App\Models\Backup;
 use App\Models\DatabaseServer;
 use App\Models\Volume;
+use App\Models\Webhook;
 use Illuminate\Validation\ValidationException;
 
 /**
@@ -64,4 +65,17 @@ test('nothing changes on a server whose backups are disabled', function () {
     SyncBackupConfigurationsAction::run($server, []);
 
     expect($server->backups()->pluck('id')->all())->toBe([$kept->id]);
+});
+
+test('the webhooks of an entry are synced with the configuration', function () {
+    $server = DatabaseServer::factory()->create(['database_type' => 'postgres', 'backups_enabled' => true]);
+    $existing = $server->backups->first();
+    $keep = Webhook::factory()->create();
+    $drop = Webhook::factory()->create();
+
+    SyncBackupConfigurationsAction::run($server, [backupEntry(['id' => $existing->id, 'webhook_ids' => [$keep->id]])]);
+    expect($existing->refresh()->webhooks->pluck('id')->all())->toBe([$keep->id]);
+
+    SyncBackupConfigurationsAction::run($server, [backupEntry(['id' => $existing->id, 'webhook_ids' => [$drop->id]])]);
+    expect($existing->refresh()->webhooks->pluck('id')->all())->toBe([$drop->id]);
 });

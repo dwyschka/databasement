@@ -25,6 +25,8 @@ class TriggerRestoreAction
      * Create a restore of a snapshot onto a target server and hand it to
      * whatever can reach that server: its agent, or the app's own queue.
      *
+     * @param  array<int, string>  $webhookIds  Webhooks to call when this restore finishes or fails
+     *
      * @throws ValidationException When the snapshot cannot be restored onto this target
      * @throws RuntimeException When no agent job can be built for the restore, which is then failed
      */
@@ -36,6 +38,7 @@ class TriggerRestoreAction
         ?string $snapshotFileId = null,
         ?int $triggeredByUserId = null,
         ?string $scheduledRestoreId = null,
+        array $webhookIds = [],
     ): Restore {
         $restore = $this->backupJobFactory->createRestore(
             snapshot: $snapshot,
@@ -46,6 +49,10 @@ class TriggerRestoreAction
             scheduledRestoreId: $scheduledRestoreId,
             snapshotFileId: $snapshotFileId,
         );
+
+        if ($webhookIds !== []) {
+            $restore->webhooks()->sync($webhookIds);
+        }
 
         DB::afterCommit(fn () => DispatchRestoreAction::run($restore));
 

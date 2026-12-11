@@ -23,7 +23,7 @@ class DatabaseServerFormResource extends WebResource
     public function toArray(Request $request): array
     {
         $sshConfig = $this->relatedOrNull('sshConfig', DatabaseServerSshConfig::class);
-        $backups = $this->backups()->with('volumes')->get();
+        $backups = $this->backups()->with(['volumes', 'webhooks'])->get();
 
         return [
             'id' => $this->id,

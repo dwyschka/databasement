@@ -8,6 +8,7 @@ use Illuminate\Database\Eloquent\Concerns\HasUlids;
 use Illuminate\Database\Eloquent\Factories\HasFactory;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
+use Illuminate\Database\Eloquent\Relations\BelongsToMany;
 
 /**
  * @mixin IdeHelperRestore
@@ -109,5 +110,16 @@ class Restore extends Model
     public function scheduledRestore(): BelongsTo
     {
         return $this->belongsTo(ScheduledRestore::class);
+    }
+
+    /**
+     * The webhooks called when this restore finishes or fails, on top of the
+     * ones of the scheduled restore it belongs to.
+     *
+     * @return BelongsToMany<Webhook, Restore>
+     */
+    public function webhooks(): BelongsToMany
+    {
+        return $this->belongsToMany(Webhook::class);
     }
 }

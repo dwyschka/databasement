@@ -17,6 +17,7 @@ use App\Models\Snapshot;
 use App\Models\Volume;
 use App\Services\Backup\Databases\DatabaseProvider;
 use App\Services\NotificationService;
+use App\Services\Webhooks\WebhookDispatcher;
 use Illuminate\Support\Collection;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Validation\ValidationException;
@@ -175,6 +176,7 @@ class BackupJobFactory
         $snapshot->job->markFailed($exception);
 
         app(NotificationService::class)->notifyBackupFailed($snapshot, $exception);
+        app(WebhookDispatcher::class)->backupFailed($snapshot);
     }
 
     /**

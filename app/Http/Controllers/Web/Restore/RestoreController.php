@@ -56,6 +56,7 @@ class RestoreController extends Controller
                 options: $request->options(),
                 snapshotFileId: $request->snapshotFileId(),
                 triggeredByUserId: $request->user()->id,
+                webhookIds: $request->webhookIds(),
             );
         } catch (RuntimeException $exception) {
             report($exception);

@@ -58,6 +58,7 @@ class ScheduledRestoreListItemResource extends WebResource
                 'target_server_id' => $this->target_server_id,
                 'schema_name' => $this->schema_name,
                 'backup_schedule_id' => (string) $this->backup_schedule_id,
+                'webhook_ids' => $this->webhooks->pluck('id')->all(),
                 'enabled' => $this->enabled,
                 'options' => [
                     'force_database' => (bool) $this->getOption('force_database', false),

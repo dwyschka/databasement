@@ -42,6 +42,8 @@ class CreateRestoreRequest extends FormRequest
             'options.owner_user' => ['nullable', 'string', 'max:255'],
             'options.parallel_restore' => ['boolean'],
             'options.post_restore_queries' => ['nullable', 'string', 'max:20000'],
+            'webhook_ids' => ['nullable', 'array'],
+            'webhook_ids.*' => ['string', 'exists:webhooks,id'],
         ];
     }
 
@@ -104,5 +106,16 @@ class CreateRestoreRequest extends FormRequest
         $options = $this->validated('options', []);
 
         return RestoreOptions::fromArray($options);
+    }
+
+    /**
+     * The webhooks called when this restore finishes or fails.
+     *
+     * @return array<int, string>
+     */
+    public function webhookIds(): array
+    {
+        /** @var array<int, string> */
+        return array_values(array_filter((array) $this->validated('webhook_ids', []), 'is_string'));
     }
 }

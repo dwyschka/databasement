@@ -10,6 +10,7 @@ import { ScheduledRestoreIcon } from '@/components/restore/restore-icons';
 import { RestoreSummary } from '@/components/restore/restore-summary';
 import { Button } from '@/components/ui/button';
 import { Checkbox } from '@/components/ui/checkbox';
+import { Choices } from '@/components/ui/choices';
 import { Input } from '@/components/ui/input';
 import { Modal } from '@/components/ui/modal';
 import { Select, type SelectOption } from '@/components/ui/select';
@@ -20,6 +21,8 @@ import { __ } from '@/lib/i18n';
 /** A scheduled restore as the form edits it, in the field names the endpoints take. */
 export interface ScheduledRestoreValues {
     name: string;
+    /** Webhooks called when a run of this scheduled restore finishes or fails. */
+    webhook_ids: string[];
     source_server_id: string;
     source_database_name: string;
     target_server_id: string;
@@ -32,6 +35,7 @@ export interface ScheduledRestoreValues {
 /** What the form offers (ScheduledRestoreFormOptions). */
 export interface ScheduledRestoreFormOptions {
     schedules: SelectOption[];
+    webhooks: SelectOption[];
     sources: (SelectOption & { databases: string[]; targetIds: string[] })[];
     targets: SelectOption[];
 }
@@ -41,6 +45,7 @@ export type ScheduledRestoreEditing = { id: null } | { id: string; values: Sched
 
 const blank = (): ScheduledRestoreValues => ({
     name: '',
+    webhook_ids: [],
     source_server_id: '',
     source_database_name: '',
     target_server_id: '',
@@ -51,7 +56,14 @@ const blank = (): ScheduledRestoreValues => ({
 });
 
 /** The step holding each field, to show a field the server rejected. */
-const STEP_OF: Record<string, number> = { name: 1, backup_schedule_id: 1, enabled: 1, source_server_id: 2, source_database_name: 2 };
+const STEP_OF: Record<string, number> = {
+    name: 1,
+    backup_schedule_id: 1,
+    enabled: 1,
+    webhook_ids: 1,
+    source_server_id: 2,
+    source_database_name: 2,
+};
 
 /**
  * Create or edit a scheduled restore in three steps: schedule, source, target.
@@ -192,6 +204,17 @@ function FormBody({ editing, options, onClose }: { editing: ScheduledRestoreEdit
                             hint={__('Manage schedules in Configuration → Backup.')}
                             onChange={(event) => set({ backup_schedule_id: event.target.value })}
                         />
+                        {options.webhooks.length > 0 && (
+                            <Choices
+                                label={__('Webhooks')}
+                                placeholder={__('No webhook — nothing is called')}
+                                hint={__('Called when a run finishes or fails. Manage them in Configuration → Webhooks.')}
+                                options={options.webhooks}
+                                value={values.webhook_ids}
+                                error={errors.webhook_ids}
+                                onChange={(ids) => set({ webhook_ids: ids })}
+                            />
+                        )}
                         <Checkbox label={__('Enabled')} checked={values.enabled} onChange={(enabled) => set({ enabled })} />
                     </div>
                 )}

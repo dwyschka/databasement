@@ -5,7 +5,7 @@ import { Header } from '@/components/ui/header';
 import AppLayout from '@/layouts/app-layout';
 import { cn } from '@/lib/cn';
 import { __ } from '@/lib/i18n';
-import { application, authentication, backup, notification, organizations, roles } from '@/routes/configuration';
+import { application, authentication, backup, notification, organizations, roles, webhooks } from '@/routes/configuration';
 
 /**
  * The Configuration header and its tabs, kept mounted while moving between
@@ -17,6 +17,7 @@ export default function ConfigurationLayout({ subtitle, children }: { subtitle: 
         { href: application.url(), label: __('Application') },
         { href: backup.url(), label: __('Backup') },
         { href: notification.url(), label: __('Notification') },
+        { href: webhooks.url(), label: __('Webhooks') },
         { href: authentication.url(), label: __('Authentication') },
         { href: roles.url(), label: __('Roles') },
         { href: organizations.url(), label: __('Organizations') },

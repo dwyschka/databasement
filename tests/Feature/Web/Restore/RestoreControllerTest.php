@@ -204,6 +204,26 @@ describe('store', function () {
         ]);
     });
 
+    test('the webhooks picked in the wizard are attached to the restore', function () {
+        Queue::fake();
+        $target = DatabaseServer::factory()->create(['database_type' => 'mysql']);
+        $snapshot = Snapshot::factory()->forServer(DatabaseServer::factory()->create(['database_type' => 'mysql']))->withFile()->create();
+        $webhook = \App\Models\Webhook::factory()->create();
+
+        $this->actingAs(restoreOperator())
+            ->post(route('restores.store'), [
+                'snapshot_id' => $snapshot->id,
+                'target_server_id' => $target->id,
+                'schema_name' => 'restored_db',
+                'webhook_ids' => [$webhook->id],
+            ])
+            ->assertSessionHasNoErrors()
+            ->assertRedirect();
+
+        $restore = Restore::where('snapshot_id', $snapshot->id)->sole();
+        expect($restore->webhooks->pluck('id')->all())->toBe([$webhook->id]);
+    });
+
     test('a copy of another snapshot is rejected', function () {
         Queue::fake();
         $target = DatabaseServer::factory()->create(['database_type' => 'mysql']);

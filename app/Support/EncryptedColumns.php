@@ -12,6 +12,7 @@ use App\Models\NotificationChannel;
 use App\Models\OAuthIdentity;
 use App\Models\User;
 use App\Models\Volume;
+use App\Models\Webhook;
 use Illuminate\Database\Eloquent\Model;
 
 /**
@@ -34,6 +35,7 @@ class EncryptedColumns
             ['model' => AgentJob::class, 'columns' => ['payload']],
             ['model' => User::class, 'columns' => ['two_factor_secret', 'two_factor_recovery_codes']],
             ['model' => AppConfig::class, 'columns' => ['value'], 'where' => ['is_sensitive' => true]],
+            ['model' => Webhook::class, 'columns' => ['url', 'secret']],
         ];
     }
 
