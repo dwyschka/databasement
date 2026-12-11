@@ -54,7 +54,7 @@ class BackupScheduleController extends Controller
     {
         $this->authorize('create', BackupSchedule::class);
 
-        $schedule = CreateBackupScheduleAction::run($request->string('name')->value(), $request->string('expression')->value());
+        $schedule = CreateBackupScheduleAction::run($request->string('name')->value(), $request->expression());
 
         return (new BackupScheduleResource($schedule))
             ->response()
@@ -71,7 +71,7 @@ class BackupScheduleController extends Controller
         return new BackupScheduleResource(UpdateBackupScheduleAction::run(
             $backupSchedule,
             $request->string('name')->value(),
-            $request->string('expression')->value(),
+            $request->expression(),
         ));
     }
 

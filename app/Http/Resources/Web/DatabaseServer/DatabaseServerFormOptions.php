@@ -57,7 +57,7 @@ class DatabaseServerFormOptions
             ->map(fn (BackupSchedule $schedule) => [
                 'value' => $schedule->id,
                 'label' => $schedule->displayLabel(),
-                'summary' => Formatters::cronTranslation($schedule->expression).' ('.$schedule->name.')',
+                'summary' => $schedule->cronTranslation().' ('.$schedule->name.')',
             ])
             ->values()
             ->all();

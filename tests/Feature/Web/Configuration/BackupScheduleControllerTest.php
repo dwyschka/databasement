@@ -34,6 +34,15 @@ test('a schedule needs a unique name and a valid cron expression', function () {
         ->assertSessionHasErrors(['name', 'expression']);
 });
 
+test('a schedule without a cron expression is manual only', function () {
+    $this->actingAs(scheduleManager())
+        ->post(route('backup-schedules.store'), ['name' => 'On Demand', 'expression' => ''])
+        ->assertSessionHasNoErrors()
+        ->assertRedirect();
+
+    expect(BackupSchedule::where('name', 'On Demand')->firstOrFail()->isManual())->toBeTrue();
+});
+
 test('manage-backup-settings edits a schedule, keeping its own name', function () {
     $schedule = BackupSchedule::factory()->create(['name' => 'Old Name', 'expression' => '0 1 * * *']);
     UpdateBackupScheduleAction::shouldRun()->once()->withArgs(fn (BackupSchedule $updated, string $name, string $expression) => $updated->is($schedule)

@@ -90,6 +90,13 @@ class DatabaseSeeder extends Seeder
             ['expression' => '0 2 * * *'],
         );
 
+        // Without an expression a schedule never fires on its own: backups and
+        // scheduled restores using it only run when started by hand.
+        BackupSchedule::firstOrCreate(
+            ['name' => 'Never'],
+            ['expression' => null],
+        );
+
         // SSH tunnel config pointing at the openssh-server container.
         // From inside that container, MySQL is reachable at mysql:3306.
         $mysqlSshConfig = DatabaseServerSshConfig::create([

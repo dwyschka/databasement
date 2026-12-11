@@ -107,8 +107,12 @@ class Formatters
     /**
      * Translate a cron expression into human-readable text
      */
-    public static function cronTranslation(string $expression, string $fallback = ''): string
+    public static function cronTranslation(?string $expression, string $fallback = ''): string
     {
+        if ($expression === null || trim($expression) === '') {
+            return $fallback;
+        }
+
         try {
             return CronTranslator::translate($expression);
         } catch (\Throwable) {

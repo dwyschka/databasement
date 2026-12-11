@@ -29,6 +29,10 @@ class BackupSchedule extends Model
      */
     public function displayLabel(): string
     {
+        if ($this->isManual()) {
+            return $this->name.' — '.$this->cronTranslation();
+        }
+
         return $this->name.' — '.$this->expression.' ('.$this->cronTranslation().')';
     }
 
@@ -37,7 +41,20 @@ class BackupSchedule extends Model
      */
     public function cronTranslation(): string
     {
-        return Formatters::cronTranslation($this->expression);
+        if ($this->isManual()) {
+            return __('Never (manual only)');
+        }
+
+        return Formatters::cronTranslation((string) $this->expression);
+    }
+
+    /**
+     * A schedule without an expression is never triggered by the scheduler;
+     * whatever uses it only runs when it is started by hand.
+     */
+    public function isManual(): bool
+    {
+        return $this->expression === null || trim($this->expression) === '';
     }
 
     /**

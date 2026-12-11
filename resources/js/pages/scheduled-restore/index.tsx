@@ -35,7 +35,7 @@ export interface ScheduledRestoreRow {
     enabled: boolean;
     source: { databaseName: string; databaseType: DatabaseTypeValue | null; server: { id: string; name: string } | null };
     target: { schemaName: string; databaseType: DatabaseTypeValue | null; server: { id: string; name: string } | null };
-    schedule: { name: string; expression: string; translation: string } | null;
+    schedule: { name: string; expression: string | null; translation: string } | null;
     lastRun: { status: DisplayStatus; ago: string; skipReason: string | null; restoreId: string | null } | null;
     form: ScheduledRestoreValues;
     can: { run: boolean; update: boolean; delete: boolean };
@@ -147,7 +147,7 @@ export default function ScheduledRestoreIndex({ scheduledRestores, filters, opti
                 schedule ? (
                     <>
                         <div className="table-cell-primary">{schedule.name}</div>
-                        <div className="font-mono text-xs text-base-content/60">{schedule.expression}</div>
+                        <div className="font-mono text-xs text-base-content/60">{schedule.expression ?? __('Manual')}</div>
                         <div className="text-xs text-base-content/50">{schedule.translation}</div>
                     </>
                 ) : (

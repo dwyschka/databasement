@@ -37,11 +37,16 @@ return Application::configure(basePath: dirname(__DIR__))
     // Runs only when the scheduler is resolved (schedule:run, schedule:list, ...),
     // so other commands do not read the database while booting.
     ->withSchedule(function (Schedule $schedule) {
-        // Register backup schedules dynamically from the database
+        // Register backup schedules dynamically from the database. A schedule
+        // without an expression is manual only and never registered here.
         try {
             foreach (BackupSchedule::all() as $backupSchedule) {
+                if ($backupSchedule->isManual()) {
+                    continue;
+                }
+
                 $schedule->command('backups:run', [$backupSchedule->id])
-                    ->cron($backupSchedule->expression);
+                    ->cron((string) $backupSchedule->expression);
             }
         } catch (QueryException) {
             // Table may not exist yet (pre-migration)
@@ -50,8 +55,12 @@ return Application::configure(basePath: dirname(__DIR__))
         // Register scheduled restores dynamically from the database
         try {
             foreach (ScheduledRestore::where('enabled', true)->with('backupSchedule')->get() as $scheduledRestore) {
+                if ($scheduledRestore->backupSchedule->isManual()) {
+                    continue;
+                }
+
                 $schedule->command('restores:run', [$scheduledRestore->id])
-                    ->cron($scheduledRestore->backupSchedule->expression);
+                    ->cron((string) $scheduledRestore->backupSchedule->expression);
             }
         } catch (QueryException) {
             // Table may not exist yet (pre-migration)

@@ -7,23 +7,42 @@ import { fakeHttp, lastRequest, settleHttp } from '@tests/fake-http';
 import { lastVisit, renderPage } from '@tests/render-page';
 import BackupConfiguration from '@/pages/configuration/backup';
 
-const [inUse, , unused] = props.schedules as [(typeof props.schedules)[number], unknown, (typeof props.schedules)[number]];
+type ScheduleRow = (typeof props.schedules)[number];
+const schedule = (name: string) => props.schedules.find((entry) => entry.name === name) as ScheduleRow;
+const inUse = schedule('A Hourly');
+const unused = schedule('Weekly');
+const manual = schedule('Never');
 const render = (overrides: Partial<typeof props> = {}) =>
     renderPage(BackupConfiguration, { props: { ...props, ...overrides }, shared, url: '/configuration/backup' });
 const schedulesTable = () => within(screen.getAllByRole('table')[0]!);
 const row = (name: string) => within(schedulesTable().getByText(name).closest('tr')!);
+const rowByText = (text: string) => within(schedulesTable().getByText(text).closest('tr')!);
 
 describe('backup configuration', () => {
     it('lists the schedules with what uses them', async () => {
         const { user } = render();
 
-        expect(row(inUse.name).getByText(inUse.expression)).toBeInTheDocument();
+        expect(row(inUse.name).getByText(inUse.expression!)).toBeInTheDocument();
         expect(row(inUse.name).getByText(inUse.description)).toBeInTheDocument();
         expect(row(unused.name).queryByText(/server/)).not.toBeInTheDocument();
 
         await user.hover(row(inUse.name).getByText('1 server'));
         expect(await screen.findByRole('tooltip')).toHaveTextContent(inUse.servers.names);
         expect(row(inUse.name).getByText('1 scheduled restore')).toBeInTheDocument();
+    });
+
+    it('shows a schedule without a cron expression as one that never runs on its own', async () => {
+        const { user } = render();
+
+        const manualRow = rowByText(manual.description);
+
+        expect(manualRow.getByText('Manual')).toBeInTheDocument();
+        expect(row(manual.name).getByText(manual.description)).toBeInTheDocument();
+
+        await user.click(manualRow.getByRole('button', { name: 'Edit' }));
+        const dialog = within(screen.getByRole('dialog'));
+        expect(dialog.getByRole('textbox', { name: 'Cron Expression' })).toHaveValue('');
+        expect(dialog.getByText('Leave empty for a manual-only schedule that never runs on its own.')).toBeInTheDocument();
     });
 
     it('adds a schedule, describing the cron expression as it is typed', async () => {

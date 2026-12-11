@@ -57,12 +57,13 @@ export function BackupScheduleModal({ schedule, onClose }: { schedule: ScheduleD
                     <Input
                         label={__('Cron Expression')}
                         placeholder={__('e.g., 0 */3 * * *')}
-                        required
                         value={form.data.expression}
                         error={form.errors.expression}
                         onChange={(event) => form.setData('expression', event.target.value)}
                     />
-                    {form.data.expression !== '' && (
+                    {form.data.expression.trim() === '' ? (
+                        <div className="mt-1 fieldset-label text-xs">{__('Leave empty for a manual-only schedule that never runs on its own.')}</div>
+                    ) : (
                         <div className="mt-1 fieldset-label text-xs" aria-live="polite">
                             {description === null ? __('Invalid cron expression.') : description}
                         </div>

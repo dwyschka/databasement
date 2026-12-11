@@ -17,7 +17,8 @@ import { Badge } from '@/components/ui/badge';
 export interface BackupScheduleRow {
     id: string;
     name: string;
-    expression: string;
+    /** Null when the schedule is manual only and never runs on its own. */
+    expression: string | null;
     description: string;
     servers: { count: number; names: string };
     scheduledRestores: { count: number; names: string };
@@ -38,7 +39,11 @@ export function BackupSchedules({ schedules, canCreate }: { schedules: BackupSch
             label: __('Schedule'),
             render: (schedule) => (
                 <div className="flex flex-wrap items-center gap-2">
-                    <Badge value={schedule.expression} icon={CalendarDaysIcon} className="shrink-0 font-mono whitespace-nowrap badge-neutral" />
+                    <Badge
+                        value={schedule.expression ?? __('Manual')}
+                        icon={CalendarDaysIcon}
+                        className="shrink-0 font-mono whitespace-nowrap badge-neutral"
+                    />
                     <span className="text-sm whitespace-nowrap text-base-content/60">{schedule.description}</span>
                 </div>
             ),
@@ -102,7 +107,12 @@ export function BackupSchedules({ schedules, canCreate }: { schedules: BackupSch
                 actions={(schedule) => (
                     <div className="flex flex-nowrap justify-end gap-1">
                         {schedule.can.update && (
-                            <Button icon={PencilSquareIcon} tooltip={__('Edit')} className="btn-ghost btn-xs" onClick={() => setEditing(schedule)} />
+                            <Button
+                                icon={PencilSquareIcon}
+                                tooltip={__('Edit')}
+                                className="btn-ghost btn-xs"
+                                onClick={() => setEditing({ ...schedule, expression: schedule.expression ?? '' })}
+                            />
                         )}
                         {schedule.can.delete && (
                             <Button

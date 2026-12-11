@@ -29,7 +29,7 @@ class BackupScheduleResource extends WebResource
             'id' => $this->id,
             'name' => $this->name,
             'expression' => $this->expression,
-            'description' => Formatters::cronTranslation($this->expression),
+            'description' => $this->cronTranslation(),
             'servers' => ['count' => $servers, 'names' => Formatters::truncatedList($this->backups->pluck('databaseServer.name'))],
             'scheduledRestores' => ['count' => $restores, 'names' => Formatters::truncatedList($this->scheduledRestores->pluck('name'))],
             'deleteBlockedReason' => match (true) {

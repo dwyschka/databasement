@@ -44,7 +44,7 @@ class ListDatabaseServersTool extends Tool
             if ($server->backups->isNotEmpty()) {
                 $parts[] = '  Backups: '.$server->backups->count();
                 foreach ($server->backups as $backup) {
-                    $parts[] = "    - {$backup->getDisplayLabel()} (cron: {$backup->backupSchedule->expression})";
+                    $parts[] = "    - {$backup->getDisplayLabel()} (cron: ".($backup->backupSchedule->expression ?? 'manual only').')';
                 }
             } else {
                 $parts[] = '  Backups: not configured';

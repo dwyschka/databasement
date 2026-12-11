@@ -6,7 +6,6 @@ use App\Enums\DatabaseSelectionMode;
 use App\Http\Resources\Web\WebResource;
 use App\Models\Backup;
 use App\Support\BackupConfiguration;
-use App\Support\Formatters;
 use Illuminate\Http\Request;
 use Illuminate\Support\Str;
 
@@ -52,7 +51,7 @@ class BackupConfigurationResource extends WebResource
             'excludedTables' => array_values($this->excluded_tables ?? []),
             'where' => $this->volumes->pluck('name')->implode(', ') ?: null,
             'path' => $this->path ?: null,
-            'when' => Formatters::cronTranslation($this->backupSchedule->expression).' ('.$this->backupSchedule->name.')',
+            'when' => $this->backupSchedule->cronTranslation().' ('.$this->backupSchedule->name.')',
             'keep' => BackupConfiguration::retentionSummary($entry),
         ];
     }

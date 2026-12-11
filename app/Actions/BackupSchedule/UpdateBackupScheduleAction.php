@@ -10,7 +10,7 @@ class UpdateBackupScheduleAction
 {
     use AsFake, AsObject;
 
-    public function handle(BackupSchedule $schedule, string $name, string $expression): BackupSchedule
+    public function handle(BackupSchedule $schedule, string $name, ?string $expression): BackupSchedule
     {
         $schedule->update([
             'name' => $name,

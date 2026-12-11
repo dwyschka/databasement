@@ -165,7 +165,28 @@ test('update returns validation errors', function () {
     $this->actingAs($user, 'sanctum')
         ->putJson("/api/v1/backup-schedules/{$schedule->id}", [])
         ->assertUnprocessable()
-        ->assertJsonValidationErrors(['name', 'expression']);
+        ->assertJsonValidationErrors(['name']);
+});
+
+test('an empty expression makes a schedule manual only', function () {
+    $user = User::factory()->withAbilities([Ability::ManageBackupSettings->value])->create();
+    $schedule = BackupSchedule::factory()->create(['expression' => '0 3 * * *']);
+
+    $this->actingAs($user, 'sanctum')
+        ->putJson("/api/v1/backup-schedules/{$schedule->id}", ['name' => 'On demand', 'expression' => ''])
+        ->assertOk()
+        ->assertJsonPath('data.expression', null);
+
+    expect($schedule->refresh()->isManual())->toBeTrue();
+});
+
+test('create rejects an invalid cron expression', function () {
+    $user = User::factory()->withAbilities([Ability::ManageBackupSettings->value])->create();
+
+    $this->actingAs($user, 'sanctum')
+        ->postJson('/api/v1/backup-schedules', ['name' => 'Broken', 'expression' => 'not a cron'])
+        ->assertUnprocessable()
+        ->assertJsonValidationErrors(['expression']);
 });
 
 // ─── Destroy ─────────────────────────────────────────────────────────────────

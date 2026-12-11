@@ -23,7 +23,7 @@ class UpdateBackupScheduleRequest extends FormRequest
     {
         return [
             'name' => ['required', 'string', 'max:255', Rule::unique('backup_schedules', 'name')->ignore($this->schedule()->id)],
-            'expression' => ['required', 'string', 'max:100', $this->cronRule()],
+            'expression' => ['nullable', 'string', 'max:100', $this->cronRule()],
         ];
     }
 
@@ -38,8 +38,8 @@ class UpdateBackupScheduleRequest extends FormRequest
         return (string) $this->validated('name');
     }
 
-    public function expression(): string
+    public function expression(): ?string
     {
-        return (string) $this->validated('expression');
+        return $this->cronExpression();
     }
 }

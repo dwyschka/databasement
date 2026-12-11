@@ -10,7 +10,7 @@ class CreateBackupScheduleAction
 {
     use AsFake, AsObject;
 
-    public function handle(string $name, string $expression): BackupSchedule
+    public function handle(string $name, ?string $expression): BackupSchedule
     {
         return BackupSchedule::create([
             'name' => $name,
