@@ -4,74 +4,61 @@ use App\Services\Backup\Databases\MysqlDatabase;
 use App\Services\Backup\DTO\DatabaseOperationResult;
 use Illuminate\Support\Facades\Process;
 
-beforeEach(function () {
-    $this->db = new MysqlDatabase;
-    $this->db->setConfig([
+/**
+ * A handler whose image ships Oracle's client (the Docker image) or not (a
+ * native install, or an image predating it).
+ *
+ * @param  array<string, mixed>  $config
+ */
+function mysqlDatabase(array $config = [], bool $mysqlClient = true): MysqlDatabase
+{
+    $db = Mockery::mock(MysqlDatabase::class)->makePartial()->shouldAllowMockingProtectedMethods();
+    $db->shouldReceive('mysqlClientAvailable')->andReturn($mysqlClient);
+    $db->setConfig(array_merge([
         'host' => 'db.local',
         'port' => 3306,
         'user' => 'root',
         'pass' => 'secret',
         'database' => 'myapp',
-    ]);
+    ], $config));
+
+    return $db;
+}
+
+beforeEach(function () {
+    $this->db = mysqlDatabase();
 });
 
-test('dump streams to stdout with skip_ssl by default', function () {
+test('dump streams to stdout with Oracle\'s mysqldump', function () {
     $result = $this->db->dump('/tmp/dump.sql');
 
     expect($result)->toBeInstanceOf(DatabaseOperationResult::class)
-        ->and($result->command)->toBe("mariadb-dump --single-transaction --routines --add-drop-table --hex-blob --quote-names --skip_ssl --host='db.local' --port='3306' --user='root' --password='secret' -- 'myapp'")
+        ->and($result->command)->toBe("/opt/mysql-client/bin/mysqldump --single-transaction --routines --add-drop-table --hex-blob --quote-names --ssl-mode=DISABLED --set-gtid-purged=OFF --host='db.local' --port='3306' --user='root' --password='secret' -- 'myapp'")
         ->and($result->writesToStdout)->toBeTrue();
 });
 
-test('dump uses ssl-verify-server-cert=0 when ssl_enabled is true', function () {
-    $db = new MysqlDatabase;
-    $db->setConfig([
-        'host' => 'db.local',
-        'port' => 3306,
-        'user' => 'root',
-        'pass' => 'secret',
-        'database' => 'myapp',
-        'ssl_enabled' => true,
-    ]);
+test('dump uses the MariaDB client, and its ssl flags, without Oracle\'s client', function () {
+    $result = mysqlDatabase(['ssl_enabled' => true], mysqlClient: false)->dump('/tmp/dump.sql');
 
-    $result = $db->dump('/tmp/dump.sql');
-
-    expect($result->command)
-        ->toContain('--ssl --ssl-verify-server-cert=0')
-        ->not->toContain('--skip_ssl');
+    expect($result->command)->toStartWith('mariadb-dump ')
+        ->and($result->command)->toContain('--ssl --ssl-verify-server-cert=0')
+        ->and($result->command)->not->toContain('--skip_ssl');
 });
 
 test('dump includes extra dump flags', function () {
-    $db = new MysqlDatabase;
-    $db->setConfig([
-        'host' => 'db.local',
-        'port' => 3306,
-        'user' => 'root',
-        'pass' => 'secret',
-        'database' => 'myapp',
-        'dump_flags' => '--no-tablespaces --column-statistics=0',
-    ]);
+    $result = mysqlDatabase(['dump_flags' => '--no-tablespaces --column-statistics=0'])->dump('/tmp/dump.sql');
 
-    $result = $db->dump('/tmp/dump.sql');
-
-    // Flags must appear before the database name (mariadb-dump treats post-db args as table names)
+    // Flags must appear before the database name (both clients treat post-db args as table names)
     expect($result->command)->toContain("'--no-tablespaces' '--column-statistics=0' -- 'myapp'");
 });
 
 /** The same excluded tables, dumped from two different schemas on one server. */
 function mysqlDatabaseExcluding(string $schema): MysqlDatabase
 {
-    $db = new MysqlDatabase;
-    $db->setConfig([
-        'host' => 'db.local',
-        'port' => 3306,
-        'user' => 'root',
-        'pass' => 'secret',
+    return mysqlDatabase([
         'database' => $schema,
         'excluded_tables' => ['web_api_log', 'web_service_log'],
     ]);
-
-    return $db;
 }
 
 test('dump qualifies excluded tables with the schema being dumped', function (string $schema) {
@@ -82,30 +69,14 @@ test('dump qualifies excluded tables with the schema being dumped', function (st
 })->with(['datasoft', 'red']);
 
 test('dump combines excluded tables with extra dump flags', function () {
-    $db = new MysqlDatabase;
-    $db->setConfig([
-        'host' => 'db.local',
-        'port' => 3306,
-        'user' => 'root',
-        'pass' => 'secret',
-        'database' => 'myapp',
-        'dump_flags' => '--no-tablespaces',
-        'excluded_tables' => ['audit_log'],
-    ]);
+    $db = mysqlDatabase(['dump_flags' => '--no-tablespaces', 'excluded_tables' => ['audit_log']]);
 
     expect($db->dump('/tmp/dump.sql')->command)
         ->toContain("'--no-tablespaces' '--ignore-table=myapp.audit_log' -- 'myapp'");
 });
 
 test('dump adds no ignore-table flags when excluded tables are absent or empty', function (mixed $excluded) {
-    $db = new MysqlDatabase;
-    $db->setConfig(array_merge([
-        'host' => 'db.local',
-        'port' => 3306,
-        'user' => 'root',
-        'pass' => 'secret',
-        'database' => 'myapp',
-    ], $excluded === 'absent' ? [] : ['excluded_tables' => $excluded]));
+    $db = mysqlDatabase($excluded === 'absent' ? [] : ['excluded_tables' => $excluded]);
 
     expect($db->dump('/tmp/dump.sql')->command)->not->toContain('--ignore-table');
 })->with([
@@ -147,8 +118,8 @@ function mysqlDatabaseReportingVersion(?string $version, bool $mysqlClient = tru
     return $db;
 }
 
-test('dump keeps the MariaDB client for the servers it can read', function (?string $version) {
-    $result = mysqlDatabaseReportingVersion($version)->dump('/tmp/dump.sql');
+test('dump falls back to the MariaDB client without Oracle\'s client', function (?string $version) {
+    $result = mysqlDatabaseReportingVersion($version, mysqlClient: false)->dump('/tmp/dump.sql');
 
     expect($result->command)->toStartWith('mariadb-dump ')
         ->and($result->command)->not->toContain('--set-gtid-purged')
@@ -158,10 +129,11 @@ test('dump keeps the MariaDB client for the servers it can read', function (?str
 })->with([
     'MariaDB on the oldest version it handles' => ['10.2.44-MariaDB'],
     'current MariaDB' => ['11.4.12-MariaDB-ubu2404'],
+    'MySQL' => ['8.4.11'],
     'unreadable version' => [null],
 ]);
 
-test("dump uses Oracle's client for the servers the MariaDB one cannot read", function (string $version) {
+test("dump uses Oracle's client whatever the server reports", function (string $version) {
     $result = mysqlDatabaseReportingVersion($version)->dump('/tmp/dump.sql');
 
     expect($result->command)->toStartWith('/opt/mysql-client/bin/mysqldump ')
@@ -172,7 +144,8 @@ test("dump uses Oracle's client for the servers the MariaDB one cannot read", fu
         ->and($result->log)->toBeNull();
 })->with([
     // mariadb-dump reads MySQL's YY.M version as a MariaDB one (#494), and on
-    // 5.5 it asks information_schema for a column that arrived in 5.7 (#617).
+    // 5.5 it asks information_schema for a column that arrived in 5.7 (#617),
+    // which is why the MySQL type does not let the version choose.
     'MySQL 5.5' => ['5.5.62-0ubuntu0.14.04.1'],
     'MySQL 8' => ['8.4.11'],
     'MySQL on the pre-2026 scheme' => ['9.7.2'],
@@ -189,7 +162,7 @@ test("dump uses Oracle's ssl-mode=REQUIRED when ssl_enabled is true", function (
         ->not->toContain('--ssl --ssl-verify-server-cert=0');
 });
 
-test('dump trusts a supplied server version instead of connecting', function (string $version, string $expectedBinary) {
+test('dump trusts a supplied server version instead of connecting', function (string $version) {
     $db = Mockery::mock(MysqlDatabase::class)->makePartial()->shouldAllowMockingProtectedMethods();
     $db->shouldNotReceive('createPdo');
     $db->shouldReceive('mysqlClientAvailable')->andReturn(true);
@@ -202,11 +175,8 @@ test('dump trusts a supplied server version instead of connecting', function (st
         'server_version' => $version,
     ]);
 
-    expect($db->dump('/tmp/dump.sql')->command)->toStartWith($expectedBinary);
-})->with([
-    'MySQL' => ['8.4.11', '/opt/mysql-client/bin/mysqldump '],
-    'MariaDB' => ['11.4.12-MariaDB', 'mariadb-dump '],
-]);
+    expect($db->dump('/tmp/dump.sql')->command)->toStartWith('/opt/mysql-client/bin/mysqldump ');
+})->with(['MySQL' => ['8.4.11'], 'MariaDB' => ['11.4.12-MariaDB']]);
 
 // Without Oracle's client — a native install, or an image predating it — MySQL
 // servers stay on mariadb-dump, which clears its own >= 10.3 package gate on
@@ -228,8 +198,8 @@ test("restore feeds the dump to Oracle's client on stdin", function () {
     );
 });
 
-test('restore keeps the MariaDB client for a MariaDB server', function () {
-    $result = mysqlDatabaseReportingVersion('11.4.12-MariaDB')->restore('/tmp/restore.sql');
+test('restore falls back to the MariaDB client without Oracle\'s client', function () {
+    $result = mysqlDatabaseReportingVersion('11.4.12-MariaDB', mysqlClient: false)->restore('/tmp/restore.sql');
 
     expect($result->command)->toStartWith('mariadb ')
         ->and($result->command)->toContain("-e 'source /tmp/restore.sql'");
@@ -238,45 +208,29 @@ test('restore keeps the MariaDB client for a MariaDB server', function () {
 test('dump does not probe the server when the config is not for a live server', function () {
     $db = Mockery::mock(MysqlDatabase::class)->makePartial()->shouldAllowMockingProtectedMethods();
     $db->shouldNotReceive('createPdo');
+    $db->shouldReceive('mysqlClientAvailable')->andReturn(true);
     $db->setConfig(['host' => 'hostname', 'port' => 3306, 'user' => 'user', 'pass' => '***', 'database' => 'dbname']);
 
     expect($db->dump('/path/to/output')->command)->toContain('--routines');
 });
 
-test('restore builds correct command with skip_ssl by default', function () {
+test('restore feeds the dump to Oracle\'s client on stdin by default', function () {
     $result = $this->db->restore('/tmp/restore.sql');
 
     expect($result)->toBeInstanceOf(DatabaseOperationResult::class)
-        ->and($result->command)->toBe("mariadb --host='db.local' --port='3306' --user='root' --password='secret' --skip_ssl --database='myapp' -e 'source /tmp/restore.sql'");
+        ->and($result->command)->toBe("/opt/mysql-client/bin/mysql --host='db.local' --port='3306' --user='root' --password='secret' --ssl-mode=DISABLED --database='myapp' < '/tmp/restore.sql'");
 });
 
-test('restore uses ssl-verify-server-cert=0 when ssl_enabled is true', function () {
-    $db = new MysqlDatabase;
-    $db->setConfig([
-        'host' => 'db.local',
-        'port' => 3306,
-        'user' => 'root',
-        'pass' => 'secret',
-        'database' => 'myapp',
-        'ssl_enabled' => true,
-    ]);
+test('restore uses the MariaDB client, and its ssl flags, without Oracle\'s client', function () {
+    $result = mysqlDatabase(['ssl_enabled' => true], mysqlClient: false)->restore('/tmp/restore.sql');
 
-    $result = $db->restore('/tmp/restore.sql');
-
-    expect($result->command)
-        ->toContain('--ssl --ssl-verify-server-cert=0')
-        ->not->toContain('--skip_ssl');
+    expect($result->command)->toStartWith('mariadb ')
+        ->and($result->command)->toContain('--ssl --ssl-verify-server-cert=0')
+        ->and($result->command)->not->toContain('--skip_ssl');
 });
 
 test('a socket host connects through --socket without a port', function (string $operation) {
-    $db = new MysqlDatabase;
-    $db->setConfig([
-        'host' => '/var/run/mysqld/mysqld.sock',
-        'port' => 3306,
-        'user' => 'root',
-        'pass' => 'secret',
-        'database' => 'myapp',
-    ]);
+    $db = mysqlDatabase(['host' => '/var/run/mysqld/mysqld.sock']);
 
     expect($db->{$operation}('/tmp/file.sql')->command)
         ->toContain("--host=localhost --socket='/var/run/mysqld/mysqld.sock'")
@@ -330,15 +284,7 @@ test('testConnection returns failure when process fails', function () {
 });
 
 test('dump refuses a flag that redirects where the client writes', function () {
-    $db = new MysqlDatabase;
-    $db->setConfig([
-        'host' => 'db.local',
-        'port' => 3306,
-        'user' => 'root',
-        'pass' => 'secret',
-        'database' => 'myapp',
-        'dump_flags' => '--result-file=/app/public/shell.php',
-    ]);
+    $db = mysqlDatabase(['dump_flags' => '--result-file=/app/public/shell.php']);
 
     expect(fn () => $db->dump('/tmp/dump.sql'))
         ->toThrow(App\Exceptions\Backup\DatabaseDumpException::class, '--result-file=/app/public/shell.php');

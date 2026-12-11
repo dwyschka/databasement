@@ -33,7 +33,7 @@ test('SQLite has no dump command to preview', function () {
         ->assertJsonPath('command', '');
 });
 
-test('the MySQL preview names the client the server needs', function (?string $version, string $binary) {
+test("the MySQL preview names Oracle's client, reachable or not", function (?string $version, string $binary) {
     $provider = Mockery::mock(DatabaseProvider::class)->makePartial();
     $provider->shouldReceive('serverVersionForServer')->once()->andReturn($version);
     app()->instance(DatabaseProvider::class, $provider);
@@ -47,7 +47,8 @@ test('the MySQL preview names the client the server needs', function (?string $v
     $this->postJson(route('dump-command-previews.store'), [...$payload, 'dump_flags' => '--verbose'])->assertOk();
 })->with([
     'MySQL' => ['8.4.11', '/opt/mysql-client/bin/mysqldump '],
-    'unreachable server' => [null, 'mariadb-dump '],
+    // A version it could not read does not send the preview to the MariaDB client.
+    'unreachable server' => [null, '/opt/mysql-client/bin/mysqldump '],
 ]);
 
 test('without manage-database-servers, the preview is forbidden', function () {

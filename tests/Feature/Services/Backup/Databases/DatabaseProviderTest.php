@@ -122,8 +122,9 @@ test('makeForServer passes ssl_enabled from extra_config for mysql', function ()
 
     $database = (new DatabaseProvider)->makeForServer($server, 'myapp', 'db.example.com', 3306);
 
+    // Whichever client the install ships asks for TLS in its own spelling.
     expect($database->dump('/tmp/test.sql')->command)
-        ->toContain('--ssl --ssl-verify-server-cert=0')
+        ->toMatch('/--ssl-mode=REQUIRED|--ssl --ssl-verify-server-cert=0/')
         ->not->toContain('--skip_ssl');
 });
 
@@ -140,8 +141,9 @@ test('makeFromConfig passes ssl_enabled from extra_config for mysql', function (
 
     $database = (new DatabaseProvider)->makeFromConfig($config, 'myapp', 'db.example.com', 3306);
 
+    // Whichever client the install ships asks for TLS in its own spelling.
     expect($database->dump('/tmp/test.sql')->command)
-        ->toContain('--ssl --ssl-verify-server-cert=0')
+        ->toMatch('/--ssl-mode=REQUIRED|--ssl --ssl-verify-server-cert=0/')
         ->not->toContain('--skip_ssl');
 });
 

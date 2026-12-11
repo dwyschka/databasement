@@ -283,7 +283,7 @@ Databasement runs each engine's own dump and restore tools. Install only the sec
 sudo apt install -y mariadb-client
 ```
 
-The MariaDB client (`mariadb-dump`, `mariadb`) handles both MariaDB and MySQL servers. The Docker image additionally ships Oracle's `mysqldump`, which a native install does not have, so two cases behave differently:
+The MariaDB client (`mariadb-dump`, `mariadb`) handles both MariaDB and MySQL servers. The Docker image additionally ships Oracle's `mysqldump` and uses it for every MySQL server; a native install does not have it, so MySQL servers run on the MariaDB client there, and two cases behave differently:
 
 - **MySQL servers on the year-based version scheme** (26.x and later): stored routines are left out of the backup, and the job log says so. MySQL 8.x and 9.x keep them.
 - **MariaDB servers older than 10.2** cannot be backed up.

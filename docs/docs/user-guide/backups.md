@@ -26,7 +26,7 @@ mariadb-dump --single-transaction --routines --add-drop-table --hex-blob --quote
   --host='...' --port='...' --user='...' --password='...' 'database_name'
 ```
 
-**MySQL** (and MariaDB below 10.2), using the bundled Oracle client:
+**MySQL**, and any MariaDB server registered as MySQL, using the bundled Oracle client:
 ```bash
 /opt/mysql-client/bin/mysqldump --single-transaction --routines --add-drop-table --hex-blob --quote-names --ssl-mode=DISABLED \
   --host='...' --port='...' --user='...' --password='...' 'database_name'

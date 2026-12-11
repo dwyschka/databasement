@@ -44,17 +44,6 @@ class MysqlDatabase implements DatabaseInterface, RunsCustomQueries
     /** Server version from which the MariaDB client dumps stored packages. */
     private const string MARIADB_PACKAGES_VERSION = '10.3.0';
 
-    /**
-     * Oldest MariaDB server the bundled MariaDB client can dump.
-     *
-     * From 10.11 on, mariadb-dump reads `generation_expression` out of
-     * information_schema.columns for every table, unconditionally. That column
-     * arrived in MariaDB 10.2, so on anything older the dump dies on the first
-     * table with `Unknown column 'generation_expression' in 'field list'`. No
-     * flag turns the query off, so such servers go to Oracle's client instead.
-     */
-    private const string MARIADB_CLIENT_MIN_SERVER = '10.2.0';
-
     private const array EXCLUDED_DATABASES = [
         'information_schema',
         'performance_schema',
@@ -172,37 +161,23 @@ class MysqlDatabase implements DatabaseInterface, RunsCustomQueries
     /**
      * Whether this server is dumped and restored with Oracle's client.
      *
-     * MariaDB servers keep the MariaDB client, which is the one that knows
-     * their own extensions. Everything else goes to Oracle's, for two reasons
-     * that meet here: MySQL servers because the MariaDB client reads their
-     * version as a MariaDB one (see {@see canDumpRoutines()}), and MariaDB
-     * servers below {@see MARIADB_CLIENT_MIN_SERVER} because the MariaDB
-     * client cannot read an information_schema that old.
+     * A server registered as MySQL gets Oracle's client, always. The version
+     * is nothing to choose the client by: the MariaDB client reads MySQL's
+     * YY.M version number as a MariaDB one and asks for stored packages MySQL
+     * rejects (see {@see canDumpRoutines()}), and it cannot read an
+     * information_schema older than 10.2 at all — so a MySQL server, and an
+     * old MariaDB server registered as MySQL, both go to Oracle's client.
      *
-     * A server whose version could not be read keeps the MariaDB client, so a
-     * failed probe changes nothing about how the backup runs.
+     * Only when Oracle's client is not installed — a native install, or an
+     * image predating it — does the MariaDB client take over, being then the
+     * only one there is.
      *
      * Protected so {@see MariadbDatabase} can pin the MariaDB client: a server
-     * registered as MariaDB is never dumped by Oracle's client, whatever its
-     * version says.
+     * registered as MariaDB is never dumped by Oracle's client.
      */
     protected function usesMysqlClient(): bool
     {
-        if (! $this->mysqlClientAvailable()) {
-            return false;
-        }
-
-        $version = $this->serverVersion();
-
-        if ($version === null) {
-            return false;
-        }
-
-        if (! str_contains(strtolower($version), 'mariadb')) {
-            return true;
-        }
-
-        return version_compare($version, self::MARIADB_CLIENT_MIN_SERVER, '<');
+        return $this->mysqlClientAvailable();
     }
 
     /**
