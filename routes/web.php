@@ -29,7 +29,6 @@ use App\Http\Controllers\Web\DatabaseServer\DatabaseServerBackupStatusController
 use App\Http\Controllers\Web\DatabaseServer\DatabaseServerConnectionStatusController;
 use App\Http\Controllers\Web\DatabaseServer\DatabaseServerConnectionTestController;
 use App\Http\Controllers\Web\DatabaseServer\DatabaseServerController;
-use App\Http\Controllers\Web\DatabaseServer\DatabaseServerPhpMyAdminController;
 use App\Http\Controllers\Web\DatabaseServer\DumpCommandPreviewController;
 use App\Http\Controllers\Web\DatabaseServer\SshConnectionTestController;
 use App\Http\Controllers\Web\DatabaseServer\SshKeyController;
@@ -225,8 +224,6 @@ Route::middleware(['auth'])->group(function () {
         ->name('database-servers.connection-status.show');
     Route::post('database-servers/{server}/adminer-session', [DatabaseServerAdminerSessionController::class, 'store'])
         ->name('database-servers.adminer-session.store');
-    Route::post('database-servers/{server}/phpmyadmin', [DatabaseServerPhpMyAdminController::class, 'store'])
-        ->name('database-servers.phpmyadmin.store');
     Route::post('database-server-connection-tests', [DatabaseServerConnectionTestController::class, 'store'])
         ->name('database-server-connection-tests.store');
     Route::post('database-discoveries', [DatabaseDiscoveryController::class, 'store'])

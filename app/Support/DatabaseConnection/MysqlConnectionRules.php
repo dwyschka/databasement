@@ -8,21 +8,12 @@ class MysqlConnectionRules extends ClientServerConnectionRules
     {
         return array_merge(parent::rules($input), [
             'ssl_enabled' => 'boolean',
-            'phpmyadmin_enabled' => 'boolean',
-            'phpmyadmin_url' => [$input->phpMyAdminEnabled ? 'required' : 'nullable', 'string', 'max:255', 'url:http,https'],
         ]);
     }
 
     public function extraConfig(ConnectionInput $input): array
     {
-        $config = $input->sslEnabled ? ['ssl_enabled' => true] : [];
-
-        if ($input->phpMyAdminEnabled) {
-            $config['phpmyadmin_enabled'] = true;
-            $config['phpmyadmin_url'] = trim($input->phpMyAdminUrl);
-        }
-
-        return $config;
+        return $input->sslEnabled ? ['ssl_enabled' => true] : [];
     }
 
     public function dumpPreviewConfig(ConnectionInput $input, ?string $serverVersion): array

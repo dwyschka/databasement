@@ -171,73 +171,8 @@ test('SSH config model provides accessor methods', function () {
         ->and($sshConfig->getDisplayName())->toBe('myuser@bastion.example.com:2222');
 });
 
-test('supportsPhpMyAdmin needs a MySQL family type, the opt-in and a URL', function () {
-    $enabled = DatabaseServer::factory()->create([
-        'database_type' => 'mysql',
-        'extra_config' => ['phpmyadmin_enabled' => true, 'phpmyadmin_url' => 'https://phpmyadmin.example.com/'],
-    ]);
+test('MariaDB is browseable in Adminer', function () {
+    $server = DatabaseServer::factory()->create(['database_type' => 'mariadb']);
 
-    $withoutUrl = DatabaseServer::factory()->create([
-        'database_type' => 'mysql',
-        'extra_config' => ['phpmyadmin_enabled' => true],
-    ]);
-
-    $withoutOptIn = DatabaseServer::factory()->create([
-        'database_type' => 'mysql',
-        'extra_config' => ['phpmyadmin_url' => 'https://phpmyadmin.example.com/'],
-    ]);
-
-    $postgres = DatabaseServer::factory()->create([
-        'database_type' => 'postgres',
-        'extra_config' => ['phpmyadmin_enabled' => true, 'phpmyadmin_url' => 'https://phpmyadmin.example.com/'],
-    ]);
-
-    expect($enabled->supportsPhpMyAdmin())->toBeTrue()
-        ->and($withoutUrl->supportsPhpMyAdmin())->toBeFalse()
-        ->and($withoutOptIn->supportsPhpMyAdmin())->toBeFalse()
-        // phpMyAdmin speaks MySQL only.
-        ->and($postgres->supportsPhpMyAdmin())->toBeFalse();
-});
-
-test('buildPhpMyAdminUrl pre-fills host, port and username', function () {
-    $server = DatabaseServer::factory()->create([
-        'database_type' => 'mysql',
-        'host' => 'db.example.com',
-        'port' => 3307,
-        'username' => 'shop_user',
-        'extra_config' => ['phpmyadmin_enabled' => true, 'phpmyadmin_url' => 'https://phpmyadmin.example.com/'],
-    ]);
-
-    expect($server->buildPhpMyAdminUrl())
-        ->toBe('https://phpmyadmin.example.com/?server=db.example.com&port=3307&user=shop_user');
-});
-
-test('buildPhpMyAdminUrl keeps a query string the instance already has', function () {
-    $server = DatabaseServer::factory()->create([
-        'database_type' => 'mysql',
-        'host' => 'db.example.com',
-        'port' => 3306,
-        'username' => 'shop_user',
-        'extra_config' => ['phpmyadmin_enabled' => true, 'phpmyadmin_url' => 'https://example.com/pma/index.php?route=/'],
-    ]);
-
-    expect($server->buildPhpMyAdminUrl())
-        ->toBe('https://example.com/pma/index.php?route=/&server=db.example.com&port=3306&user=shop_user');
-});
-
-test('buildPhpMyAdminUrl is null when the server did not opt in', function () {
-    $server = DatabaseServer::factory()->create(['database_type' => 'mysql']);
-
-    expect($server->buildPhpMyAdminUrl())->toBeNull();
-});
-
-test('MariaDB is browseable and can link out to phpMyAdmin', function () {
-    $server = DatabaseServer::factory()->create([
-        'database_type' => 'mariadb',
-        'extra_config' => ['phpmyadmin_enabled' => true, 'phpmyadmin_url' => 'https://phpmyadmin.example.com/'],
-    ]);
-
-    expect($server->supportsAdminer())->toBeTrue()
-        ->and($server->supportsPhpMyAdmin())->toBeTrue()
-        ->and($server->buildPhpMyAdminUrl())->toContain('server=');
+    expect($server->supportsAdminer())->toBeTrue();
 });

@@ -1,6 +1,5 @@
 import {
     ArrowLeftIcon,
-    ArrowTopRightOnSquareIcon,
     CheckCircleIcon,
     CircleStackIcon,
     NoSymbolIcon,
@@ -31,7 +30,7 @@ interface ServerHeaderProps {
     server: ServerDetails;
     target: ServerTarget;
     connection: ConnectionStatus | undefined;
-    can: { backup: boolean; restore: boolean; adminer: boolean; phpMyAdmin: boolean; update: boolean; delete: boolean };
+    can: { backup: boolean; restore: boolean; adminer: boolean; update: boolean; delete: boolean };
     actions: ReturnType<typeof useServerActions>;
 }
 
@@ -76,14 +75,6 @@ export function ServerHeader({ server, target, connection, can, actions }: Serve
                             icon={TableCellsIcon}
                             className="btn-outline btn-accent btn-sm"
                             onClick={() => actions.browse(target)}
-                        />
-                    )}
-                    {can.phpMyAdmin && (
-                        <Button
-                            label={__('Open in phpMyAdmin')}
-                            icon={ArrowTopRightOnSquareIcon}
-                            className="btn-outline btn-accent btn-sm"
-                            onClick={() => actions.phpMyAdmin(target)}
                         />
                     )}
                     {can.backup && (

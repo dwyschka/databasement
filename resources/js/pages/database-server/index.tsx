@@ -1,6 +1,5 @@
 import {
     ArchiveBoxIcon,
-    ArrowTopRightOnSquareIcon,
     ArrowUturnLeftIcon,
     DocumentIcon,
     EllipsisVerticalIcon,
@@ -69,8 +68,6 @@ export interface ServerRow {
         backupDatabases: boolean;
         restore: boolean;
         adminer: boolean;
-        /** The server links out to an external phpMyAdmin. */
-        phpMyAdmin: boolean;
         update: boolean;
         toggleBackups: boolean;
         delete: boolean;
@@ -272,14 +269,6 @@ function RowActions({ server, actions }: { server: ServerRow; actions: ReturnTyp
                 <MenuItem title={__('View')} icon={EyeIcon} href={show.url(server.id)} />
                 {can.adminer && (
                     <MenuItem title={__('Browse')} icon={TableCellsIcon} className="text-accent" onClick={() => actions.browse(server)} />
-                )}
-                {can.phpMyAdmin && (
-                    <MenuItem
-                        title={__('Open in phpMyAdmin')}
-                        icon={ArrowTopRightOnSquareIcon}
-                        className="text-accent"
-                        onClick={() => actions.phpMyAdmin(server)}
-                    />
                 )}
 
                 {(can.backup || can.restore) && <MenuSeparator />}

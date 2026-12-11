@@ -84,7 +84,6 @@ describe('index', function () {
                     'backupDatabases' => false,
                     'restore' => false,
                     'adminer' => false,
-                    'phpMyAdmin' => false,
                     'update' => false,
                     'toggleBackups' => false,
                     'delete' => false,
@@ -110,7 +109,6 @@ describe('index', function () {
                     'backupDatabases' => true,
                     'restore' => true,
                     'adminer' => true,
-                    'phpMyAdmin' => false,
                     'update' => true,
                     'toggleBackups' => true,
                     'delete' => true,
@@ -213,7 +211,7 @@ describe('show', function () {
                 ->where('stats', ['snapshotsCount' => 2, 'snapshotsSize' => '3 KB', 'restoresCount' => 0, 'deleteSnapshotCount' => 3])
                 ->where('notifications.label', 'Failure only')
                 ->where('jobFilters.status', 'all')
-                ->where('can', ['backup' => false, 'restore' => false, 'adminer' => false, 'phpMyAdmin' => false, 'update' => false, 'delete' => false])
+                ->where('can', ['backup' => false, 'restore' => false, 'adminer' => false, 'update' => false, 'delete' => false])
                 ->missing('connection')
                 ->missing('latestJobs')
             );
@@ -228,7 +226,7 @@ describe('show', function () {
             ->get(route('database-servers.show', $server))
             ->assertInertia(fn (Assert $page) => $page
                 ->where('server.dumpFormat', 'custom')
-                ->where('can', ['backup' => true, 'restore' => true, 'adminer' => true, 'phpMyAdmin' => false, 'update' => true, 'delete' => true])
+                ->where('can', ['backup' => true, 'restore' => true, 'adminer' => true, 'update' => true, 'delete' => true])
             );
 
         exportPageFixture($response, 'operator');
@@ -626,30 +624,14 @@ describe('create', function () {
             ->post(route('database-servers.store'), serverFormPayload([
                 'database_type' => $type,
                 'ssl_enabled' => true,
-                'phpmyadmin_enabled' => true,
-                'phpmyadmin_url' => 'https://phpmyadmin.example.com/',
             ]))
             ->assertSessionHasNoErrors();
 
         $server = DatabaseServer::where('name', 'Prod MySQL')->firstOrFail();
 
         expect($server->database_type->value)->toBe($type)
-            ->and($server->getExtraConfig('ssl_enabled'))->toBeTrue()
-            ->and($server->getExtraConfig('phpmyadmin_enabled'))->toBeTrue()
-            ->and($server->getExtraConfig('phpmyadmin_url'))->toBe('https://phpmyadmin.example.com/')
-            ->and($server->supportsPhpMyAdmin())->toBeTrue();
+            ->and($server->getExtraConfig('ssl_enabled'))->toBeTrue();
     })->with(['mysql', 'mariadb', 'shopware']);
-
-    test('a phpMyAdmin URL is required once its switch is on', function () {
-        $this->actingAs(serverFormManager())
-            ->post(route('database-servers.store'), serverFormPayload([
-                'phpmyadmin_enabled' => true,
-                'phpmyadmin_url' => '',
-            ]))
-            ->assertSessionHasErrors('phpmyadmin_url');
-
-        expect(DatabaseServer::count())->toBe(0);
-    });
 
     test('a server may be created without scheduled backups', function () {
         $this->actingAs(serverFormManager())

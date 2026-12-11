@@ -5,7 +5,6 @@ import { store as backup } from '@/actions/App/Http/Controllers/Web/DatabaseServ
 import { update as switchBackups } from '@/actions/App/Http/Controllers/Web/DatabaseServer/DatabaseServerBackupStatusController';
 import { destroy } from '@/actions/App/Http/Controllers/Web/DatabaseServer/DatabaseServerController';
 import { AdminerModal } from '@/components/database-server/adminer-modal';
-import { PhpMyAdminModal } from '@/components/database-server/phpmyadmin-modal';
 import { BackupDatabasesModal } from '@/components/database-server/backup-databases-modal';
 import { RedisRestoreModal } from '@/components/database-server/redis-restore-modal';
 import type { DatabaseTypeValue } from '@/components/database-type-icon';
@@ -26,8 +25,8 @@ export interface ServerTarget {
 /**
  * The actions the servers list and a server's page share, with the dialogs
  * they open: backup now (all configurations, one, or picked databases),
- * restore (the wizard, or the manual steps for Redis), Adminer, the
- * phpMyAdmin link, the backup switch and deletion. Render `dialogs` once in the page.
+ * restore (the wizard, or the manual steps for Redis), Adminer, the backup
+ * switch and deletion. Render `dialogs` once in the page.
  */
 export function useServerActions() {
     const [backingUp, setBackingUp] = useState<string | null>(null);
@@ -35,7 +34,6 @@ export function useServerActions() {
     const [restoring, setRestoring] = useState<RestoreWizardRequest | null>(null);
     const [redisRestore, setRedisRestore] = useState<string | null>(null);
     const [browsing, setBrowsing] = useState<ServerTarget | null>(null);
-    const [phpMyAdmin, setPhpMyAdmin] = useState<ServerTarget | null>(null);
     const [deleting, setDeleting] = useState<ServerTarget | null>(null);
     const [keepFiles, setKeepFiles] = useState(false);
     const [processing, setProcessing] = useState(false);
@@ -80,7 +78,6 @@ export function useServerActions() {
             <RedisRestoreModal serverId={redisRestore} onClose={() => setRedisRestore(null)} />
             <BackupDatabasesModal server={pickingDatabases} onClose={() => setPickingDatabases(null)} />
             <AdminerModal server={browsing} onClose={() => setBrowsing(null)} />
-            <PhpMyAdminModal server={phpMyAdmin} onClose={() => setPhpMyAdmin(null)} />
         </>
     );
 
@@ -93,7 +90,6 @@ export function useServerActions() {
         restore: (server: ServerTarget) =>
             server.type === 'redis' ? setRedisRestore(server.id) : setRestoring({ mode: 'server', targetServerId: server.id }),
         browse: setBrowsing,
-        phpMyAdmin: setPhpMyAdmin,
         switchBackups: (server: ServerTarget, enabled: boolean) =>
             router.visit(switchBackups(server.id), { data: { enabled }, preserveScroll: true }),
         delete: (server: ServerTarget) => {

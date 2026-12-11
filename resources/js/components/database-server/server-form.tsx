@@ -39,8 +39,6 @@ function newServer(newBackup: BackupEntry): ServerFormData {
         srv_enabled: false,
         connection_options: '',
         ssl_enabled: false,
-        phpmyadmin_enabled: false,
-        phpmyadmin_url: '',
         connection_database: '',
         dump_flags: '',
         dump_format: 'plain',

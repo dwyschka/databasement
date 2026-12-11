@@ -38,8 +38,6 @@ class DatabaseServerFormResource extends WebResource
                 'srv_enabled' => (bool) $this->getExtraConfig('srv_enabled', false),
                 'connection_options' => (string) $this->getExtraConfig('connection_options', ''),
                 'ssl_enabled' => (bool) $this->getExtraConfig('ssl_enabled', false),
-                'phpmyadmin_enabled' => (bool) $this->getExtraConfig('phpmyadmin_enabled', false),
-                'phpmyadmin_url' => (string) $this->getExtraConfig('phpmyadmin_url', ''),
                 'connection_database' => (string) $this->getExtraConfig('connection_database', ''),
                 'dump_flags' => (string) $this->getExtraConfig('dump_flags', ''),
                 'dump_format' => (string) $this->getExtraConfig('dump_format', 'plain'),

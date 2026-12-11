@@ -172,45 +172,6 @@ class DatabaseServer extends Model
     }
 
     /**
-     * Whether this server can link out to an externally hosted phpMyAdmin
-     * instance: it has to be MySQL/MariaDB (phpMyAdmin speaks nothing else),
-     * the user has opted in, and a base URL is set.
-     *
-     * Unlike {@see self::supportsAdminer()}, an SSH tunnel or an agent does
-     * not rule it out: phpMyAdmin runs independently of Databasement's own
-     * connectivity, so it can reach servers Databasement cannot.
-     */
-    public function supportsPhpMyAdmin(): bool
-    {
-        return in_array($this->database_type, [DatabaseType::MYSQL, DatabaseType::MARIADB, DatabaseType::SHOPWARE], true)
-            && (bool) $this->getExtraConfig('phpmyadmin_enabled', false)
-            && is_string($url = $this->getExtraConfig('phpmyadmin_url')) && trim($url) !== '';
-    }
-
-    /**
-     * The URL that opens this server in the configured phpMyAdmin instance,
-     * with host, port and username pre-filled. The password cannot travel
-     * this way: since 5.1 phpMyAdmin treats one in the URL as a login-CSRF
-     * vector, so it is handed to the user separately.
-     */
-    public function buildPhpMyAdminUrl(): ?string
-    {
-        if (! $this->supportsPhpMyAdmin()) {
-            return null;
-        }
-
-        $baseUrl = trim((string) $this->getExtraConfig('phpmyadmin_url'));
-
-        $query = http_build_query([
-            'server' => $this->host,
-            'port' => (string) $this->port,
-            'user' => $this->username,
-        ]);
-
-        return $baseUrl.(str_contains($baseUrl, '?') ? '&' : '?').$query;
-    }
-
-    /**
      * Check if this server requires an SSH tunnel for connections.
      * SQLite servers never need SSH tunnels since they use local file paths.
      */

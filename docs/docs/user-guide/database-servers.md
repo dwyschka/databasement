@@ -287,12 +287,6 @@ A server that is only reachable through an SSH tunnel works too: Databasement op
 
 Access is controlled by the `use-adminer` ability, held by **Admin** in the seeded defaults. A Super Admin can grant or revoke it on any role under **Configuration → Roles**. For roles that hold the ability, a *Browse* action appears on compatible servers in the Database Servers list and opens Adminer pre-authenticated with the server's stored credentials.
 
-### Opening in an External phpMyAdmin
-
-For **MySQL** and **Shopware** servers you can instead (or additionally) link out to an existing, externally hosted phpMyAdmin instance, for example the one your hosting panel provides. Enable **Open in phpMyAdmin** on the server form and enter the instance's base URL.
-
-Unlike Adminer, this also works for servers reachable only through an SSH tunnel, since phpMyAdmin runs independently of Databasement's own connectivity. The *Open in phpMyAdmin* action opens the instance in a new tab with host, port and username pre-filled, and shows the password to paste in — phpMyAdmin has not accepted one in the URL since 5.1, where it is treated as a login-CSRF vector. Like Adminer, the action is gated by the `use-adminer` ability.
-
 ## Troubleshooting Connection Issues
 
 ### Common Connection Issues
