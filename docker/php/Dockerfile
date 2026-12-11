@@ -69,12 +69,12 @@ RUN apk upgrade --no-cache \
         ncurses-libs
 
 # PostgreSQL 19 client, run only against PostgreSQL 19 servers (the 18 client
-# stays on PATH). Alpine stable does not package it yet; edge/community is listed
-# so the build keeps working once it leaves edge/testing. Move it into the list
-# above once the base image's Alpine release carries it.
+# stays on PATH). It left edge/community and edge/testing, where it used to be
+# built from source, and lives in edge/main now; the base image's own Alpine
+# release only carries it from 3.25 on, so edge/main is named explicitly. Move
+# it into the list above once the base image ships Alpine 3.25.
 RUN apk add --no-cache \
-        --repository=https://dl-cdn.alpinelinux.org/alpine/edge/community \
-        --repository=https://dl-cdn.alpinelinux.org/alpine/edge/testing \
+        --repository=https://dl-cdn.alpinelinux.org/alpine/edge/main \
         postgresql19-client \
     && /usr/libexec/postgresql19/pg_dump --version
 
