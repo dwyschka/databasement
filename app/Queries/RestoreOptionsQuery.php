@@ -35,15 +35,18 @@ class RestoreOptionsQuery
     }
 
     /**
-     * Servers a snapshot of this type can be restored onto. Redis is restored
-     * by hand, so it is never a target.
+     * Servers a snapshot of this type can be restored onto: the types that
+     * share its dump format (see {@see DatabaseType::restoreTargets()}), so a
+     * Shopware dump offers the MySQL and MariaDB servers and an engine's dump
+     * offers the Shopware servers as well. Redis is restored by hand, so it is
+     * never a target.
      *
      * @return Collection<int, DatabaseServer>
      */
     public static function targetServers(DatabaseType $databaseType): Collection
     {
         return DatabaseServer::query()
-            ->whereRaw('database_type = ?', [$databaseType->value])
+            ->whereIn('database_type', array_map(fn (DatabaseType $type): string => $type->value, $databaseType->restoreTargets()))
             ->where('database_type', '!=', DatabaseType::REDIS->value)
             ->orderBy('name')
             ->get(['id', 'name', 'database_type', 'host', 'port']);

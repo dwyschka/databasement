@@ -89,5 +89,5 @@ A scheduled restore is configured with:
 - **Target server** and destination database name/path
 - **Schedule** — reuses the same cron schedules defined under Configuration → Backup
 
-On each run, Databasement picks the most recent completed snapshot of the source database and runs the normal [restore process](#restore-process) against the target. Source and target must be of the same database type.
+On each run, Databasement picks the most recent completed snapshot of the source database and runs the normal [restore process](#restore-process) against the target. Source and target have to share their dump format: a server of the same type, or within the MySQL family — a **Shopware** dump restores onto a **MySQL** or **MariaDB** server, and a dump of either engine restores onto a **Shopware** server. MySQL and MariaDB themselves stay apart (see [MySQL ↔ MariaDB restores](./database-servers.md#mysql--mariadb)).
 

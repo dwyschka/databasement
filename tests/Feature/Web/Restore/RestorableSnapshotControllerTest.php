@@ -95,6 +95,36 @@ describe('a chosen snapshot', function () {
             ->assertJsonMissing(['value' => $incompatible->id]);
     });
 
+    test('offers the servers that share the dump format of a Shopware snapshot', function () {
+        $snapshot = Snapshot::factory()->forServer(DatabaseServer::factory()->create(['database_type' => 'shopware', 'name' => 'Shop']))
+            ->withFile()->create(['database_name' => 'shopware']);
+
+        $mysql = DatabaseServer::factory()->create(['database_type' => 'mysql', 'name' => 'MySQL Target']);
+        $mariadb = DatabaseServer::factory()->create(['database_type' => 'mariadb', 'name' => 'MariaDB Target']);
+        $shopware = DatabaseServer::factory()->create(['database_type' => 'shopware', 'name' => 'Staging Shop']);
+        $postgres = DatabaseServer::factory()->create(['database_type' => 'postgres', 'name' => 'PostgreSQL Target']);
+        $sqlite = DatabaseServer::factory()->create(['database_type' => 'sqlite', 'name' => 'SQLite Target', 'database_names' => ['/data/app.sqlite']]);
+
+        $offered = collect($this->getJson(route('restorable-snapshots.show', $snapshot))->assertOk()->json('targets'))->pluck('value');
+
+        expect($offered)->toContain($mysql->id)->toContain($mariadb->id)->toContain($shopware->id)
+            ->and($offered)->not->toContain($postgres->id)->not->toContain($sqlite->id);
+    });
+
+    test('offers the Shopware servers a MySQL snapshot also restores into', function () {
+        $snapshot = Snapshot::factory()->forServer(DatabaseServer::factory()->create(['database_type' => 'mysql']))
+            ->withFile()->create(['database_name' => 'app']);
+
+        $mysql = DatabaseServer::factory()->create(['database_type' => 'mysql', 'name' => 'MySQL Target']);
+        $mariadb = DatabaseServer::factory()->create(['database_type' => 'mariadb', 'name' => 'MariaDB Target']);
+        $shopware = DatabaseServer::factory()->create(['database_type' => 'shopware', 'name' => 'Staging Shop']);
+
+        $offered = collect($this->getJson(route('restorable-snapshots.show', $snapshot))->assertOk()->json('targets'))->pluck('value');
+
+        expect($offered)->toContain($mysql->id)->toContain($shopware->id)
+            ->and($offered)->not->toContain($mariadb->id);
+    });
+
     test('without operate-restores, it is forbidden', function () {
         $this->actingAs(User::factory()->withAllAbilitiesExcept(Ability::OperateRestores->value)->create())
             ->getJson(route('restorable-snapshots.show', Snapshot::factory()->withFile()->create()))
