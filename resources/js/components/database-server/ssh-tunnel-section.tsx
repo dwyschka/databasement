@@ -1,4 +1,4 @@
-import { CheckCircleIcon, EyeSlashIcon, PencilSquareIcon, SignalIcon } from '@heroicons/react/24/outline';
+import { CheckCircleIcon, EyeSlashIcon, LinkIcon, PencilSquareIcon, SignalIcon } from '@heroicons/react/24/outline';
 import { useRef, useState } from 'react';
 
 import { store as testSsh } from '@/actions/App/Http/Controllers/Web/DatabaseServer/SshConnectionTestController';
@@ -10,10 +10,11 @@ import { Toggle } from '@/components/ui/toggle';
 import { useJsonAction } from '@/hooks/use-json-action';
 import { cn } from '@/lib/cn';
 import { __ } from '@/lib/i18n';
-import { parseSshUrl } from '@/lib/ssh-url';
+import type { SshUrlParts } from '@/lib/ssh-url';
 
 import type { ConnectionPayload } from './connection-payload';
 import { SshCredentials } from './ssh-credentials';
+import { SshUrlModal } from './ssh-url-modal';
 import type { FormErrors, SectionProps, ServerFormData, SshConfigMode, SshConfigOption } from './types';
 
 interface SshTunnelSectionProps extends SectionProps {
@@ -48,7 +49,7 @@ export function SshTunnelSection({ data, errors, update, sshConfigs, sftp, paylo
     const test = useJsonAction<ConnectionPayload, SshTestResult>(testSsh());
     const [result, setResult] = useState<SshTestResult | null>(null);
     const [publicKey, setPublicKey] = useState('');
-    const [sshUrl, setSshUrl] = useState('');
+    const [urlModal, setUrlModal] = useState(false);
     const [showFields, setShowFields] = useState(data.ssh_config_mode !== 'existing');
     const latestTest = useRef(0);
 
@@ -63,21 +64,13 @@ export function SshTunnelSection({ data, errors, update, sshConfigs, sftp, paylo
     const reset = () => {
         clearResult();
         setPublicKey('');
-        setSshUrl('');
     };
 
     /**
-     * The pasted URL fills the fields it names, and leaves the rest alone so
-     * typing it out does not wipe what is already there.
+     * The URL fills the fields it names and leaves the rest alone, so pasting
+     * one over a partly filled section keeps what it does not cover.
      */
-    const applySshUrl = (value: string) => {
-        setSshUrl(value);
-
-        const parts = parseSshUrl(value);
-        if (parts === null) {
-            return;
-        }
-
+    const applySshUrl = (parts: SshUrlParts) => {
         const filled: Partial<ServerFormData> = {};
         if (parts.username !== undefined) {
             filled.ssh_username = parts.username;
@@ -216,19 +209,21 @@ export function SshTunnelSection({ data, errors, update, sshConfigs, sftp, paylo
 
                     {(showFields || hasSshErrors || data.ssh_config_mode !== 'existing' || sshConfigs.length === 0) && (
                         <div className="space-y-4">
-                            <Input
-                                label={__('SSH URL')}
-                                placeholder="ssh://ssh_user@bastion.example.com:22"
-                                hint={__('Paste the URL your host gives you and its user, host and port are filled in below.')}
-                                autoComplete="off"
-                                value={sshUrl}
-                                onChange={(event) => applySshUrl(event.target.value)}
-                            />
-
                             <div className="grid grid-cols-1 gap-3 sm:grid-cols-6">
                                 <Input
                                     className="sm:col-span-3"
-                                    label={__('SSH Host')}
+                                    aria-label={__('SSH Host')}
+                                    label={
+                                        <span className="inline-flex items-center gap-1">
+                                            {__('SSH Host')}
+                                            <Button
+                                                className="btn-circle btn-ghost btn-xs"
+                                                icon={LinkIcon}
+                                                tooltip={__('Fill in from an SSH URL')}
+                                                onClick={() => setUrlModal(true)}
+                                            />
+                                        </span>
+                                    }
                                     placeholder={__('bastion.example.com')}
                                     required
                                     value={data.ssh_host}
@@ -283,6 +278,8 @@ export function SshTunnelSection({ data, errors, update, sshConfigs, sftp, paylo
                     )}
 
                     <hr className="border-t-[length:var(--border)] border-base-content/10" />
+
+                    <SshUrlModal open={urlModal} onClose={() => setUrlModal(false)} onApply={applySshUrl} />
 
                     <div className="flex flex-wrap items-center gap-2">
                         <Button

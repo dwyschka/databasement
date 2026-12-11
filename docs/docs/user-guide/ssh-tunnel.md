@@ -16,7 +16,7 @@ The dump and restore tools (`mariadb-dump`, `pg_dump`, `mongodump`, and so on) r
 
 ## Configuration
 
-Enable **SSH Tunnel** on the database server and point it at the SSH host. If your host hands out a URL such as `ssh://deploy@bastion.example.com:2222`, paste it into **SSH URL** and the user, host and port below are filled in.
+Enable **SSH Tunnel** on the database server and point it at the SSH host. If your host hands out a URL such as `ssh://deploy@bastion.example.com:2222`, click the link icon next to **SSH Host** and paste it there: the user, host and port below are filled in.
 
 | Field | Description |
 |-------|-------------|

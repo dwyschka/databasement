@@ -31,30 +31,47 @@ describe('server form: SSH tunnel', () => {
         await user.click(screen.getByRole('switch', { name: 'Use SSH Tunnel' }));
         await user.click(screen.getByRole('radio', { name: /Create new/ }));
 
+        await user.click(screen.getByRole('button', { name: 'Fill in from an SSH URL' }));
         await user.type(screen.getByRole('textbox', { name: 'SSH URL' }), 'ssh://muehle_nimbits@s43s30.meinserver.io:2222');
+        // The dialog says what the URL will fill in before it is applied.
+        expect(screen.getByText('muehle_nimbits@s43s30.meinserver.io:2222')).toBeInTheDocument();
+        await user.click(screen.getByRole('button', { name: 'Fill in fields' }));
 
         expect(screen.getByRole('textbox', { name: 'SSH Host' })).toHaveValue('s43s30.meinserver.io');
         expect(screen.getByRole('spinbutton', { name: 'SSH Port' })).toHaveValue(2222);
         expect(screen.getByRole('textbox', { name: 'SSH Username' })).toHaveValue('muehle_nimbits');
+        expect(screen.queryByRole('textbox', { name: 'SSH URL' })).not.toBeInTheDocument();
     });
 
-    it('keeps the port when the URL leaves it out, and ignores text that is no SSH URL', async () => {
+    it('keeps the port when the URL leaves it out', async () => {
         const { user } = renderCreate();
 
         await user.click(screen.getByRole('radio', { name: /MySQL/ }));
         await user.click(screen.getByRole('switch', { name: 'Use SSH Tunnel' }));
         await user.click(screen.getByRole('radio', { name: /Create new/ }));
 
-        await user.type(screen.getByRole('textbox', { name: 'SSH URL' }), 'ssh://muehle_nimbits@s43s30.meinserver.io');
+        await user.click(screen.getByRole('button', { name: 'Fill in from an SSH URL' }));
+        await user.type(screen.getByRole('textbox', { name: 'SSH URL' }), 'ssh://muehle_nimbits@s43s30.meinserver.io{Enter}');
 
         expect(screen.getByRole('textbox', { name: 'SSH Host' })).toHaveValue('s43s30.meinserver.io');
         expect(screen.getByRole('spinbutton', { name: 'SSH Port' })).toHaveValue(22);
+    });
 
-        await user.click(screen.getByRole('textbox', { name: 'SSH URL' }));
-        await user.keyboard('{Control>}a{/Control}not a url');
+    it('refuses anything that is not an SSH URL', async () => {
+        const { user } = renderCreate();
 
-        // The fields keep what the URL gave them.
-        expect(screen.getByRole('textbox', { name: 'SSH Host' })).toHaveValue('s43s30.meinserver.io');
+        await user.click(screen.getByRole('radio', { name: /MySQL/ }));
+        await user.click(screen.getByRole('switch', { name: 'Use SSH Tunnel' }));
+        await user.click(screen.getByRole('radio', { name: /Create new/ }));
+
+        await user.click(screen.getByRole('button', { name: 'Fill in from an SSH URL' }));
+        await user.type(screen.getByRole('textbox', { name: 'SSH URL' }), 'bastion.example.com');
+
+        expect(screen.getByText('That is not an SSH URL.')).toBeInTheDocument();
+        expect(screen.getByRole('button', { name: 'Fill in fields' })).toBeDisabled();
+
+        await user.click(screen.getByRole('button', { name: 'Cancel' }));
+        expect(screen.getByRole('textbox', { name: 'SSH Host' })).toHaveValue('');
     });
 
     it('generates a keypair and shows its public key once', async () => {
