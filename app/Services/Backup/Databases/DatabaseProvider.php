@@ -22,6 +22,7 @@ class DatabaseProvider
     {
         return match ($type) {
             DatabaseType::MYSQL => new MysqlDatabase,
+            DatabaseType::SHOPWARE => new ShopwareDatabase,
             DatabaseType::POSTGRESQL => new PostgresqlDatabase,
             DatabaseType::SQLITE => new SqliteDatabase($this->sftpFilesystem),
             DatabaseType::REDIS => new RedisDatabase,

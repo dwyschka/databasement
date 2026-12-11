@@ -83,7 +83,12 @@ describe('index', function () {
                     'targetServerId' => $target->id,
                     'schemaName' => 'previous_schema',
                     'snapshotFileId' => null,
-                    'options' => ['forceDatabase' => true, 'ownerUser' => 'postgres', 'parallelRestore' => false],
+                    'options' => [
+                        'forceDatabase' => true,
+                        'ownerUser' => 'postgres',
+                        'parallelRestore' => false,
+                        'postRestoreQueries' => '',
+                    ],
                 ])
                 ->where('restores.data.0.can.delete', true)
             );

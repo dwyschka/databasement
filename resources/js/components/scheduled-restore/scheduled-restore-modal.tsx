@@ -26,7 +26,7 @@ export interface ScheduledRestoreValues {
     schema_name: string;
     backup_schedule_id: string;
     enabled: boolean;
-    options: { force_database: boolean; owner_user: string; parallel_restore: boolean };
+    options: { force_database: boolean; owner_user: string; parallel_restore: boolean; post_restore_queries: string };
 }
 
 /** What the form offers (ScheduledRestoreFormOptions). */
@@ -47,7 +47,7 @@ const blank = (): ScheduledRestoreValues => ({
     schema_name: '',
     backup_schedule_id: '',
     enabled: true,
-    options: { force_database: false, owner_user: '', parallel_restore: false },
+    options: { force_database: false, owner_user: '', parallel_restore: false, post_restore_queries: '' },
 });
 
 /** The step holding each field, to show a field the server rejected. */
@@ -137,6 +137,7 @@ function FormBody({ editing, options, onClose }: { editing: ScheduledRestoreEdit
         force_database: values.options.force_database,
         owner_user: values.options.owner_user,
         parallel_restore: values.options.parallel_restore,
+        post_restore_queries: values.options.post_restore_queries,
     };
 
     const save = () => {
@@ -235,6 +236,7 @@ function FormBody({ editing, options, onClose }: { editing: ScheduledRestoreEdit
                                         force_database: patch.force_database ?? values.options.force_database,
                                         owner_user: patch.owner_user ?? values.options.owner_user,
                                         parallel_restore: patch.parallel_restore ?? values.options.parallel_restore,
+                                        post_restore_queries: patch.post_restore_queries ?? values.options.post_restore_queries,
                                     },
                                 })
                             }

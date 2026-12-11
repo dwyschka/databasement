@@ -65,6 +65,7 @@ class DatabaseServerListItemResource extends WebResource
                 'backupDatabases' => $canBackup && $hasBackups && $this->database_type !== DatabaseType::REDIS,
                 'restore' => $user->can('restore', $this->resource),
                 'adminer' => $this->supportsAdminer() && $user->can('adminer', DatabaseServer::class),
+                'phpMyAdmin' => $this->supportsPhpMyAdmin() && $user->can('adminer', DatabaseServer::class),
                 'update' => $user->can('viewForm', $this->resource),
                 'toggleBackups' => $hasBackups && $user->can('update', $this->resource),
                 'delete' => $user->can('delete', $this->resource),

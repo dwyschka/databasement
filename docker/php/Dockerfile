@@ -97,6 +97,26 @@ RUN case "${TARGETARCH}" in \
     && chmod +x /usr/local/bin/mongodump /usr/local/bin/mongorestore \
     && rm -rf /tmp/mtools.tgz /tmp/mongodb-database-tools-*
 
+# shopware-cli — dumps Shopware 6 shops through `project dump --anonymize`
+# instead of the MySQL clients (App\Services\Backup\Databases\ShopwareDatabase).
+# A statically linked Go binary, so it runs on Alpine as it ships. Refresh
+# SHOPWARE_CLI_VERSION from https://github.com/shopware/shopware-cli/releases
+# when bumping; the arch names follow its release assets.
+ARG SHOPWARE_CLI_VERSION=0.22.1
+ARG TARGETARCH
+RUN case "${TARGETARCH}" in \
+        amd64) SHOPWARE_ARCH=x86_64 ;; \
+        arm64) SHOPWARE_ARCH=arm64 ;; \
+        *) echo "Unsupported TARGETARCH: ${TARGETARCH}" >&2; exit 1 ;; \
+    esac \
+    && curl -fsSL -o /tmp/shopware-cli.tar.gz \
+        "https://github.com/shopware/shopware-cli/releases/download/${SHOPWARE_CLI_VERSION}/shopware-cli_Linux_${SHOPWARE_ARCH}.tar.gz" \
+    && tar xzf /tmp/shopware-cli.tar.gz -C /tmp shopware-cli \
+    && mv /tmp/shopware-cli /usr/local/bin/shopware-cli \
+    && chmod 755 /usr/local/bin/shopware-cli \
+    && rm -f /tmp/shopware-cli.tar.gz \
+    && shopware-cli --version
+
 # Install .NET 8 runtime — required by the framework-dependent sqlpackage tool
 # (base Microsoft.NETCore.App only; no ASP.NET Core needed). Pulled from
 # edge/community because Alpine stable repos lag behind the .NET LTS Microsoft

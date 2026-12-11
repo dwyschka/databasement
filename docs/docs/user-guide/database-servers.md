@@ -4,7 +4,7 @@ sidebar_position: 2
 
 # Database Servers
 
-Database servers are the source of your backups. Databasement can connect to and backup MySQL, PostgreSQL, MariaDB, Microsoft SQL Server, MongoDB, SQLite, Firebird, and Redis/Valkey servers.
+Database servers are the source of your backups. Databasement can connect to and backup MySQL, PostgreSQL, MariaDB, Shopware, Microsoft SQL Server, MongoDB, SQLite, Firebird, and Redis/Valkey servers.
 
 ## Supported Versions
 
@@ -14,6 +14,7 @@ Databasement uses standard CLI tools to perform backup and restore operations. T
 |------------|--------------------------------|------------------------------|---------|
 | MySQL      | 5.5, 5.6, 5.7, 8.x, 9.x, 26.x  | `mysqldump`                  | Yes     |
 | MariaDB    | 5.x, 10.x, 11.x, 12.x          | `mariadb-dump` / `mysqldump` | Yes     |
+| Shopware 6 | Shopware 6 shops on MySQL/MariaDB | `shopware-cli project dump` | Yes |
 | PostgreSQL | 12, 13, 14, 15, 16, 17, 18, 19 | `pg_dump` v16 / v18 / v19    | Yes     |
 | SQL Server | 2017, 2019, 2022, Azure SQL    | `sqlpackage` (`.dacpac`)     | Yes     |
 | MongoDB    | 4.2, 4.4, 5.0, 6.0, 7.0, 8.0   | `mongodump` / `mongorestore` | Yes     |
@@ -24,6 +25,7 @@ Databasement uses standard CLI tools to perform backup and restore operations. T
 
 :::info How this works
 - **MySQL / MariaDB**: Databasement ships both vendors' clients and picks one from the version the server reports. MariaDB servers from 10.2 on are dumped by `mariadb-dump`, the client that knows their own extensions. MySQL servers are dumped by Oracle's `mysqldump`, because the MariaDB client reads MySQL's YY.M version number (9.7 → 26.7) as a MariaDB one and asks for stored packages MySQL rejects. MariaDB servers below 10.2 also go to `mysqldump`: `mariadb-dump` reads a column from `information_schema` that only exists from 10.2 on, and no flag turns that off. Nothing needs configuring, and a server whose version cannot be read keeps `mariadb-dump`. Any extra dump flags you set on a server are passed to whichever client it uses, so they have to be flags that client accepts: `--column-statistics=0`, for instance, exists only in `mysqldump`.
+- **Shopware**: A Shopware server is a MySQL/MariaDB database whose dump is taken by [shopware-cli](https://github.com/shopware/shopware-cli) instead of the MySQL clients, so the snapshot is anonymized as it is written: personal data in the customer, address, newsletter and review tables, the columns extensions declare, and the secrets in `system_config`. The result is a plain `.sql` file, so restoring it stays an ordinary MySQL import — see [Shopware](#shopware) below.
 - **PostgreSQL**: Databasement ships the v16, v18 and v19 clients and runs whichever one matches the server: v16 for servers up to 16, v18 for 17 and 18, v19 for 19. A dump only replays into a server at least as new as the client that wrote it, so a single v18 client would produce snapshots that no server below 17 could restore, not even the one they came from. Each client dumps from any server back to 9.2. Versions below 12 have reached end-of-life and are not recommended.
 - **SQL Server**: Backups are extracted as `.dacpac` files (schema + table data) using Microsoft's `sqlpackage` CLI (`/Action:Extract`) and re-applied with `/Action:Publish`. Server-bound objects (logins, users, permissions, role memberships) are excluded so backups stay portable across instances and don't fail on Windows-auth principals like `[NT AUTHORITY\SYSTEM]`. Works against on-prem SQL Server 2017+ and Azure SQL Database. Connections use the `pdo_sqlsrv` PHP extension.
 - **MongoDB**: The MongoDB Database Tools (`mongodump` / `mongorestore`) officially support server versions 4.2 through 8.0.
@@ -54,6 +56,27 @@ FLUSH PRIVILEGES;
 
 :::note[Single database only]
 To restrict the user to a single database, replace `*.*` with `database_name.*`. Note that with single-database permissions, the user cannot create or drop the database itself - you'll need to ensure the target database exists before restoring.
+:::
+
+### Shopware
+
+A Shopware 6 shop lives in a MySQL or MariaDB database, so it needs the same user and grants as [MySQL / MariaDB](#mysql--mariadb). Databasement still ships the connection fields of a MySQL server: host, port, username, password and the optional SSL switch.
+
+The dump, however, is taken by `shopware-cli` rather than by `mysqldump`:
+
+```bash
+shopware-cli project dump --anonymize --skip-lock-tables \
+  --host=… --port=… --username=… --password=… --database=… --output=-
+```
+
+- **`--anonymize` is always on.** It replaces personal data in the Shopware core tables (`customer`, `customer_address`, `order_customer`, `order_address`, `newsletter_recipient`, `product_review`, `log_entry`) and the secrets in `system_config`. When the dump runs next to an installed shop, the anonymization rules that extensions declare in their `anonymize` section apply as well; without a project checkout the built-in rules alone apply.
+- **`--skip-lock-tables` is always on**, because the per-table `FLUSH TABLES … WITH READ LOCK` that shopware-cli takes by default needs the `RELOAD` privilege and is refused by managed servers such as RDS and Aurora.
+- **The dump is a plain `.sql` stream.** Databasement compresses it with the volume's compression (gzip, zstd, encrypted) like any other dump, so a snapshot of a Shopware server restores into a MySQL or MariaDB server, and a MySQL snapshot restores into a Shopware server. Importing it by hand works too: `mysql shopware < dump.sql`.
+- **Extra dump flags** on the server are passed to `shopware-cli project dump` as they are, so flags such as `--clean` (drop transient tables like `cart` and `messenger_messages`), `--no-data=customer` or `--limit=order=100` can be used. `--output` is refused, as it would redirect the dump.
+- **Native installs** need the `shopware-cli` binary on `PATH`; the Docker image ships it.
+
+:::note Shopware dumps are not "one database per shop"
+Shopware's database name is what you select — usually `shopware` or `shopware_prod`. A Shopware server lists and selects databases like any other MySQL server.
 :::
 
 ### PostgreSQL
@@ -254,9 +277,15 @@ Free-form flags appended to the dump command, for example `--no-tablespaces --co
 
 ## Browsing Data with Adminer
 
-Databasement can launch [Adminer](https://www.adminer.org/) directly against a registered server to inspect schema and run queries from the browser. Supported for **MySQL**, **PostgreSQL**, and **SQLite** servers that connect without an SSH tunnel.
+Databasement can launch [Adminer](https://www.adminer.org/) directly against a registered server to inspect schema and run queries from the browser. Supported for **MySQL**, **PostgreSQL**, **Shopware** and **SQLite** servers that connect without an SSH tunnel.
 
 Access is controlled by the `use-adminer` ability, held by **Admin** in the seeded defaults. A Super Admin can grant or revoke it on any role under **Configuration → Roles**. For roles that hold the ability, a *Browse* action appears on compatible servers in the Database Servers list and opens Adminer pre-authenticated with the server's stored credentials.
+
+### Opening in an External phpMyAdmin
+
+For **MySQL** and **Shopware** servers you can instead (or additionally) link out to an existing, externally hosted phpMyAdmin instance, for example the one your hosting panel provides. Enable **Open in phpMyAdmin** on the server form and enter the instance's base URL.
+
+Unlike Adminer, this also works for servers reachable only through an SSH tunnel, since phpMyAdmin runs independently of Databasement's own connectivity. The *Open in phpMyAdmin* action opens the instance in a new tab with host, port and username pre-filled, and shows the password to paste in — phpMyAdmin has not accepted one in the URL since 5.1, where it is treated as a login-CSRF vector. Like Adminer, the action is gated by the `use-adminer` ability.
 
 ## Troubleshooting Connection Issues
 

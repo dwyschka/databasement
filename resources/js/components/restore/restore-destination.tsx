@@ -7,6 +7,7 @@ import { Alert } from '@/components/ui/alert';
 import { Checkbox } from '@/components/ui/checkbox';
 import { Input } from '@/components/ui/input';
 import { Select, type SelectOption } from '@/components/ui/select';
+import { Textarea } from '@/components/ui/textarea';
 import { useDebouncedEffect } from '@/hooks/use-debounced';
 import { useJsonAction } from '@/hooks/use-json-action';
 import { cn } from '@/lib/cn';
@@ -20,6 +21,7 @@ export interface DestinationValues {
     force_database: boolean;
     owner_user: string;
     parallel_restore: boolean;
+    post_restore_queries: string;
 }
 
 export const emptyDestination = (): DestinationValues => ({
@@ -28,6 +30,7 @@ export const emptyDestination = (): DestinationValues => ({
     force_database: false,
     owner_user: '',
     parallel_restore: false,
+    post_restore_queries: '',
 });
 
 interface RestoreDestinationProps {
@@ -44,6 +47,15 @@ interface RestoreDestinationProps {
     /** Whether the snapshot is a custom-format archive; unknown (null) for a scheduled restore. */
     customFormat?: boolean | null;
     errors: Partial<Record<string, string>>;
+}
+
+/**
+ * The engines whose client can run the custom statements after the import:
+ * the ones with a PDO driver wired up in the backend
+ * ({@see \\App\\Services\\Backup\\Databases\\RunsCustomQueries}).
+ */
+function supportsPostRestoreQueries(type: DatabaseTypeValue): boolean {
+    return type === 'mysql' || type === 'shopware' || type === 'postgres' || type === 'mssql';
 }
 
 /**
@@ -105,7 +117,7 @@ export function RestoreDestination({
                         />
                     )}
 
-                    {(targetType === 'mysql' || isPostgres) && (
+                    {(targetType === 'mysql' || targetType === 'shopware' || isPostgres) && (
                         <Checkbox
                             label={__('Drop and recreate database before restore')}
                             hint={__(
@@ -113,6 +125,27 @@ export function RestoreDestination({
                             )}
                             checked={values.force_database}
                             onChange={(force_database) => onChange({ force_database })}
+                        />
+                    )}
+
+                    {supportsPostRestoreQueries(targetType) && (
+                        <Textarea
+                            label={__('Custom SQL to run after restore')}
+                            placeholder="UPDATE users SET password = NULL WHERE email NOT LIKE '%@ourcompany.com';"
+                            hint={
+                                values.schema_name === ''
+                                    ? __(
+                                          'Optional. One or more semicolon-separated statements, run against the restored database once the restore succeeds. Skipped entirely if the restore fails.',
+                                      )
+                                    : __(
+                                          'Optional. One or more semicolon-separated statements, run against :database once the restore succeeds — for example, scrubbing data restored from production. Skipped entirely if the restore fails.',
+                                          { database: values.schema_name },
+                                      )
+                            }
+                            rows={3}
+                            value={values.post_restore_queries}
+                            error={errors['options.post_restore_queries']}
+                            onChange={(event) => onChange({ post_restore_queries: event.target.value })}
                         />
                     )}
 

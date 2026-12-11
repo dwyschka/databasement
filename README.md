@@ -23,7 +23,7 @@
 </p>
 
 <p align="center">
-  A modern, self-hosted database backup management application for MySQL, PostgreSQL, MariaDB, Microsoft SQL Server, MongoDB, SQLite, Firebird, and Redis.
+  A modern, self-hosted database backup management application for MySQL, PostgreSQL, MariaDB, Shopware, Microsoft SQL Server, MongoDB, SQLite, Firebird, and Redis.
 </p>
 
 <p align="center">
@@ -37,14 +37,15 @@
 
 ## Features
 
-- **Multi-database support** - Manage MySQL, PostgreSQL, MariaDB, Microsoft SQL Server, MongoDB, SQLite, Firebird, and Redis/Valkey servers from a single interface
+- **Multi-database support** - Manage MySQL, PostgreSQL, MariaDB, Shopware, Microsoft SQL Server, MongoDB, SQLite, Firebird, and Redis/Valkey servers from a single interface
 - **SSH tunnel support** - Connect to databases in private networks through a bastion/jump server with password or key-based authentication
 - **Remote agents** - Back up databases in firewalled or isolated networks with no inbound port: a lightweight agent connects out over HTTPS, dumps locally, and uploads to your storage
 - **Automated backups** - Schedule recurring backups on daily or weekly intervals. Flexible retention policies: simple time-based (days) or GFS (grandfather-father-son)
 - **Multiple compression options** - gzip, zstd (20-40% better compression), or encrypted (AES-256 for sensitive data)
 - **Cross-server restore** - Restore snapshots from production to staging, or between any compatible servers
 - **Scheduled restores** - Refresh a target database on a recurring schedule (e.g. nightly prod → staging) by replaying the latest completed snapshot
-- **Built-in data browser** - Open Adminer in-app to inspect MySQL, PostgreSQL, and SQLite servers (admin-enabled, role-gated)
+- **Shopware dumps, anonymized** - Dump a Shopware 6 shop through `shopware-cli project dump --anonymize`, so customer data and `system_config` secrets never leave in the snapshot; the result imports with any MySQL client
+- **Built-in data browser** - Open Adminer in-app to inspect MySQL, PostgreSQL, Shopware and SQLite servers, or link out to an external phpMyAdmin (admin-enabled, role-gated)
 - **Flexible storage** - Store backups locally, on S3-compatible storage (AWS S3, MinIO, etc.), Azure Blob Storage, Samba/SMB shares, or remote servers via SFTP/FTP
 - **Real-time monitoring** - Track backup and restore progress with detailed job logs
 - **Failure notifications** - Get alerted via Email, Slack, Discord, Telegram, Pushover, Gotify, PushPlus, or Webhook when jobs fail
@@ -89,6 +90,7 @@ Open http://localhost:2226 and create your first admin account.
 |------------|--------------------------------|------------------------------|---------|
 | MySQL      | 5.5, 5.6, 5.7, 8.x, 9.x, 26.x  | `mysqldump`                  | Yes     |
 | MariaDB    | 5.x, 10.x, 11.x, 12.x          | `mariadb-dump` / `mysqldump` | Yes     |
+| Shopware 6 | 6.x (on MySQL/MariaDB)         | `shopware-cli project dump`  | Yes     |
 | PostgreSQL | 12, 13, 14, 15, 16, 17, 18, 19 | `pg_dump` v16 / v18 / v19    | Yes     |
 | SQL Server | 2017, 2019, 2022, Azure SQL    | `sqlpackage` (`.dacpac`)     | Yes     |
 | MongoDB    | 4.2, 4.4, 5.0, 6.0, 7.0, 8.0   | `mongodump` / `mongorestore` | Yes     |

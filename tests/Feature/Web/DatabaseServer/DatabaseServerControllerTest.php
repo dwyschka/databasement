@@ -84,6 +84,7 @@ describe('index', function () {
                     'backupDatabases' => false,
                     'restore' => false,
                     'adminer' => false,
+                    'phpMyAdmin' => false,
                     'update' => false,
                     'toggleBackups' => false,
                     'delete' => false,
@@ -109,6 +110,7 @@ describe('index', function () {
                     'backupDatabases' => true,
                     'restore' => true,
                     'adminer' => true,
+                    'phpMyAdmin' => false,
                     'update' => true,
                     'toggleBackups' => true,
                     'delete' => true,
@@ -211,7 +213,7 @@ describe('show', function () {
                 ->where('stats', ['snapshotsCount' => 2, 'snapshotsSize' => '3 KB', 'restoresCount' => 0, 'deleteSnapshotCount' => 3])
                 ->where('notifications.label', 'Failure only')
                 ->where('jobFilters.status', 'all')
-                ->where('can', ['backup' => false, 'restore' => false, 'adminer' => false, 'update' => false, 'delete' => false])
+                ->where('can', ['backup' => false, 'restore' => false, 'adminer' => false, 'phpMyAdmin' => false, 'update' => false, 'delete' => false])
                 ->missing('connection')
                 ->missing('latestJobs')
             );
@@ -226,7 +228,7 @@ describe('show', function () {
             ->get(route('database-servers.show', $server))
             ->assertInertia(fn (Assert $page) => $page
                 ->where('server.dumpFormat', 'custom')
-                ->where('can', ['backup' => true, 'restore' => true, 'adminer' => true, 'update' => true, 'delete' => true])
+                ->where('can', ['backup' => true, 'restore' => true, 'adminer' => true, 'phpMyAdmin' => false, 'update' => true, 'delete' => true])
             );
 
         exportPageFixture($response, 'operator');
@@ -537,7 +539,9 @@ describe('create', function () {
                     'supportsExcludedTables' => true,
                     'supportsDumpFlags' => true,
                 ])
-                ->where('types.4.defaults', [['field' => 'auth_source', 'value' => 'admin']])
+                // mongodb, after Shopware shifted the indexes by one.
+                ->where('types.5.defaults', [['field' => 'auth_source', 'value' => 'admin']])
+                ->where('types.1.value', 'shopware')
                 ->where('newBackup.backup_schedule_id', dailySchedule()->id)
                 ->where('volumes.0', fn ($volume) => $volume['label'] === 'Local Vol (local)' && $volume['local'] === true)
                 ->where('agents.0.label', 'Office Agent')

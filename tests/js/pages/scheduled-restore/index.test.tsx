@@ -134,7 +134,7 @@ describe('scheduled restores index', () => {
                 schema_name: 'staging_db',
                 backup_schedule_id: operator.form.schedules[0]!.value,
                 enabled: true,
-                options: { force_database: false, owner_user: '', parallel_restore: false },
+                options: { force_database: false, owner_user: '', parallel_restore: false, post_restore_queries: '' },
             },
         });
     });

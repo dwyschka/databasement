@@ -48,7 +48,15 @@ test('connection succeeds', function (string $databaseType) {
     if (isset($server)) {
         IntegrationTestHelpers::dropDatabase($databaseType, $server, $config['database']);
     }
-})->with([...array_column(DatabaseType::cases(), 'value'), 'mariadb']);
+})->with([
+    // Shopware is a dump-only variant of MySQL: it has no container of its
+    // own, and the dump itself is covered by ShopwareDatabaseTest.
+    ...array_values(array_filter(
+        array_column(DatabaseType::cases(), 'value'),
+        fn (string $type): bool => $type !== DatabaseType::SHOPWARE->value,
+    )),
+    'mariadb',
+]);
 
 test('connection fails with invalid credentials', function (string $databaseType) {
     $config = IntegrationTestHelpers::getDatabaseConfig($databaseType);

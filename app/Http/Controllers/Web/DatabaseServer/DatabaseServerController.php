@@ -95,6 +95,7 @@ class DatabaseServerController extends Controller
                 'backup' => $server->backups_enabled && $server->backups()->exists() && $user->can('backup', $server),
                 'restore' => $user->can('restore', $server),
                 'adminer' => $server->supportsAdminer() && $user->can('adminer', DatabaseServer::class),
+                'phpMyAdmin' => $server->supportsPhpMyAdmin() && $user->can('adminer', DatabaseServer::class),
                 'update' => $user->can('viewForm', $server),
                 'delete' => $user->can('delete', $server),
             ],

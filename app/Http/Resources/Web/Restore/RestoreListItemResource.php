@@ -55,6 +55,7 @@ class RestoreListItemResource extends WebResource
                     'forceDatabase' => (bool) $this->getOption('force_database', false),
                     'ownerUser' => (string) $this->getOption('owner_user', ''),
                     'parallelRestore' => (bool) $this->getOption('parallel_restore', false),
+                    'postRestoreQueries' => (string) $this->getOption('post_restore_queries', ''),
                 ],
             ] : null,
             'can' => [

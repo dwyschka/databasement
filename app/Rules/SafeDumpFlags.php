@@ -46,6 +46,11 @@ readonly class SafeDumpFlags implements ValidationRule
             '--defaults-file', '--defaults-extra-file', '--defaults-group-suffix', // options, --result-file among them
             '--plugin-dir',          // client-side plugins, loaded as code
         ],
+        // shopware-cli project dump
+        DatabaseType::SHOPWARE->value => [
+            '--output',              // the dump itself
+            '--ssl-ca', '--ssl-cert', '--ssl-key', // local files read into the connection
+        ],
         // pg_dump
         DatabaseType::POSTGRESQL->value => [
             '--file', '-f',          // output file or directory

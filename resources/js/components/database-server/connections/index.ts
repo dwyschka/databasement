@@ -23,6 +23,7 @@ function SqliteConnection() {
  */
 export const CONNECTIONS: Record<DatabaseTypeValue, ComponentType<ConnectionProps>> = {
     mysql: MysqlConnection,
+    shopware: MysqlConnection,
     postgres: PostgresConnection,
     sqlite: SqliteConnection,
     redis: RedisConnection,

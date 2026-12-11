@@ -107,6 +107,12 @@ class RestoreTask
                 $logger->log($result->log->message, $result->log->level, $result->log->context ?? []);
             }
 
+            if (($queries = self::splitStatements($config->postRestoreQueries ?? '')) !== []
+                && $database instanceof Databases\RunsCustomQueries) {
+                $logger->log('Running custom post-restore queries', 'info', ['count' => count($queries)]);
+                $database->executeQueries($config->schemaName, $queries, $logger);
+            }
+
             // Mark job as completed
             $logger->log('Restore completed successfully', 'success');
 
@@ -131,9 +137,13 @@ class RestoreTask
         }
     }
 
+    /**
+     * A snapshot restores into its own type, and into the types that share its
+     * format: a Shopware dump is a plain SQL dump of a MySQL/MariaDB database.
+     */
     private function validateCompatibility(DatabaseType $targetType, DatabaseType $snapshotType): void
     {
-        if ($targetType !== $snapshotType) {
+        if (! $snapshotType->canRestoreInto($targetType)) {
             throw new RestoreException(
                 "Cannot restore {$snapshotType->value} snapshot to {$targetType->value} server"
             );
@@ -143,5 +153,21 @@ class RestoreTask
     protected function prepareDatabase(DatabaseInterface $database, string $schemaName, BackupLogger $logger, bool $forceDatabase = false): void
     {
         $database->prepareForRestore($schemaName, $logger, $forceDatabase);
+    }
+
+    /**
+     * Split a semicolon-separated block of custom SQL into individual,
+     * trimmed, non-empty statements. A blunt split — it does not understand
+     * quoted strings or comments containing `;` — matching what the restore
+     * form documents the field as accepting.
+     *
+     * @return array<int, string>
+     */
+    private static function splitStatements(string $sql): array
+    {
+        return array_values(array_filter(
+            array_map('trim', explode(';', $sql)),
+            fn (string $statement): bool => $statement !== '',
+        ));
     }
 }

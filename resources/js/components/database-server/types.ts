@@ -59,6 +59,9 @@ export interface ServerFormValues {
     srv_enabled: boolean;
     connection_options: string;
     ssl_enabled: boolean;
+    /** MySQL/MariaDB: link out to an externally hosted phpMyAdmin. */
+    phpmyadmin_enabled: boolean;
+    phpmyadmin_url: string;
     connection_database: string;
     dump_flags: string;
     dump_format: string;

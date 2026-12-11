@@ -12,6 +12,7 @@ enum DatabaseType: string
     use HasSelectOptions;
 
     case MYSQL = 'mysql';
+    case SHOPWARE = 'shopware';
     case POSTGRESQL = 'postgres';
     case SQLITE = 'sqlite';
     case REDIS = 'redis';
@@ -23,6 +24,7 @@ enum DatabaseType: string
     {
         return match ($this) {
             self::MYSQL => 'MySQL / MariaDB',
+            self::SHOPWARE => 'Shopware',
             self::POSTGRESQL => 'PostgreSQL',
             self::SQLITE => 'SQLite',
             self::REDIS => 'Redis / Valkey',
@@ -84,6 +86,43 @@ enum DatabaseType: string
         };
     }
 
+    /**
+     * Whether this type talks to Oracle MySQL or a MariaDB server, and so
+     * shares the MySQL clients and the plain-SQL dump format.
+     */
+    public function isMysqlFamily(): bool
+    {
+        return match ($this) {
+            self::MYSQL, self::SHOPWARE => true,
+            default => false,
+        };
+    }
+
+    /**
+     * The types a snapshot of this type can be restored into, oldest engine
+     * first. A Shopware dump is a plain SQL dump of a MySQL/MariaDB database,
+     * so it restores like any other one; a MySQL snapshot can equally be
+     * written into a server registered as Shopware.
+     *
+     * @return list<self>
+     */
+    public function restoreTargets(): array
+    {
+        return match ($this) {
+            self::MYSQL, self::SHOPWARE => [self::MYSQL, self::SHOPWARE],
+            default => [$this],
+        };
+    }
+
+    /**
+     * Whether a snapshot of this type can be restored into $target: the target
+     * must appear in {@see restoreTargets()}.
+     */
+    public function canRestoreInto(self $target): bool
+    {
+        return in_array($target, $this->restoreTargets(), true);
+    }
+
     public function isSocketHost(string $host): bool
     {
         return $this->supportsSocketHost() && str_starts_with($host, '/');
@@ -92,7 +131,7 @@ enum DatabaseType: string
     public function defaultPort(): int
     {
         return match ($this) {
-            self::MYSQL => 3306,
+            self::MYSQL, self::SHOPWARE => 3306,
             self::POSTGRESQL => 5432,
             self::SQLITE => 0,
             self::REDIS => 6379,
@@ -113,18 +152,18 @@ enum DatabaseType: string
     {
         // MySQL PDO treats 'localhost' as a Unix socket connection.
         // Force TCP by using 127.0.0.1 instead.
-        if ($this === self::MYSQL && $host === 'localhost') {
+        if ($this->isMysqlFamily() && $host === 'localhost') {
             $host = '127.0.0.1';
         }
 
-        if ($this === self::MYSQL && $this->isSocketHost($host)) {
+        if ($this->isMysqlFamily() && $this->isSocketHost($host)) {
             return $database
                 ? sprintf('mysql:unix_socket=%s;dbname=%s', $host, $database)
                 : sprintf('mysql:unix_socket=%s', $host);
         }
 
         return match ($this) {
-            self::MYSQL => $database
+            self::MYSQL, self::SHOPWARE => $database
                 ? sprintf('mysql:host=%s;port=%d;dbname=%s', $host, $port, $database)
                 : sprintf('mysql:host=%s;port=%d', $host, $port),
             self::POSTGRESQL => sprintf(

@@ -25,7 +25,7 @@ export interface Props {
     /** Deferred. */
     latestJobs?: LatestJob[];
     jobFilters: { status: string; options: SelectOption[] };
-    can: { backup: boolean; restore: boolean; adminer: boolean; update: boolean; delete: boolean };
+    can: { backup: boolean; restore: boolean; adminer: boolean; phpMyAdmin: boolean; update: boolean; delete: boolean };
 }
 
 export default function DatabaseServerShow({ server, stats, notifications, connection, latestJobs, jobFilters, can }: Props) {

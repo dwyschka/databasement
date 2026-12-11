@@ -26,6 +26,7 @@ class SaveScheduledRestoreRequest extends FormRequest
             'options.force_database' => ['nullable', 'boolean'],
             'options.parallel_restore' => ['nullable', 'boolean'],
             'options.owner_user' => ['nullable', 'string', 'max:255'],
+            'options.post_restore_queries' => ['nullable', 'string', 'max:20000'],
             'enabled' => ['sometimes', 'boolean'],
         ];
     }

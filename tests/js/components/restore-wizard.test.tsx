@@ -89,7 +89,7 @@ describe('restore wizard', () => {
                 target_server_id: 'target-1',
                 schema_name: 'restored_db',
                 snapshot_file_id: null,
-                options: { force_database: false, owner_user: '', parallel_restore: false },
+                options: { force_database: false, owner_user: '', parallel_restore: false, post_restore_queries: '' },
             },
         });
     });

@@ -9,7 +9,7 @@ use App\Services\Backup\Databases\Concerns\TestsConnection;
 use App\Services\Backup\DTO\DatabaseOperationLog;
 use App\Services\Backup\DTO\DatabaseOperationResult;
 
-class MysqlDatabase implements DatabaseInterface
+class MysqlDatabase implements DatabaseInterface, RunsCustomQueries
 {
     use TestsConnection;
 
@@ -328,11 +328,45 @@ class MysqlDatabase implements DatabaseInterface
         return $this->probeConnection($this->getStatusCommand());
     }
 
+    /**
+     * Run the custom statements a restore asked for, against the database the
+     * restore just wrote to.
+     *
+     * Not wrapped in a transaction: DDL implicitly commits in MySQL, so a
+     * rollback would not undo the earlier statements anyway.
+     *
+     * @param  array<int, string>  $queries
+     */
+    public function executeQueries(string $schemaName, array $queries, BackupLogger $logger): void
+    {
+        try {
+            $pdo = $this->createPdoForDatabase($schemaName);
+
+            foreach ($queries as $query) {
+                $logger->logCommand($query, null, 0);
+                $pdo->exec($query);
+            }
+        } catch (\PDOException $e) {
+            throw new ConnectionException("Failed to run custom post-restore queries: {$e->getMessage()}", 0, $e);
+        }
+    }
+
     protected function createPdo(): \PDO
     {
+        return $this->createPdoForDatabase(null);
+    }
+
+    /**
+     * A PDO connection to one database, or to the server when $database is
+     * null — what creating that database first needs.
+     */
+    protected function createPdoForDatabase(?string $database): \PDO
+    {
+        $name = $database === null ? '' : ';dbname='.$database;
+
         $dsn = $this->usesSocket()
-            ? sprintf('mysql:unix_socket=%s', $this->config['host'])
-            : sprintf('mysql:host=%s;port=%d', $this->config['host'], $this->config['port']);
+            ? sprintf('mysql:unix_socket=%s%s', $this->config['host'], $name)
+            : sprintf('mysql:host=%s;port=%d%s', $this->config['host'], $this->config['port'], $name);
 
         $options = [
             \PDO::ATTR_ERRMODE => \PDO::ERRMODE_EXCEPTION,

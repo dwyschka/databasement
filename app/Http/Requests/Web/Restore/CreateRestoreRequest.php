@@ -41,6 +41,7 @@ class CreateRestoreRequest extends FormRequest
             'options.force_database' => ['boolean'],
             'options.owner_user' => ['nullable', 'string', 'max:255'],
             'options.parallel_restore' => ['boolean'],
+            'options.post_restore_queries' => ['nullable', 'string', 'max:20000'],
         ];
     }
 

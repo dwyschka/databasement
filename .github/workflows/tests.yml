@@ -7,12 +7,18 @@ on:
 
 permissions:
   contents: read
+  packages: read
 
 jobs:
   backend:
     runs-on: ubuntu-latest
     container:
-      image: davidcrty/databasement-php:latest
+      # The fork publishes to GHCR only (see docker.yml), so the image needs
+      # the job's token to be pulled.
+      image: ghcr.io/${{ github.repository_owner }}/databasement-php:latest
+      credentials:
+        username: ${{ github.actor }}
+        password: ${{ secrets.GITHUB_TOKEN }}
 
     services:
       mysql:
@@ -197,7 +203,7 @@ jobs:
           mkdir -p "$RUNNER_TEMP/composer-cache"
           docker run --rm --user "$(id -u):$(id -g)" -e HOME=/tmp -e EXPORT_PAGE_FIXTURES=1 \
             -e COMPOSER_CACHE_DIR=/composer-cache -v "$RUNNER_TEMP/composer-cache:/composer-cache" \
-            -v "$PWD:/app" -w /app davidcrty/databasement-php:latest sh -ec '
+            -v "$PWD:/app" -w /app ghcr.io/${{ github.repository_owner }}/databasement-php:latest sh -ec '
               composer install --no-interaction --prefer-dist --optimize-autoloader
               php artisan key:generate
               php artisan wayfinder:generate --with-form

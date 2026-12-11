@@ -210,7 +210,7 @@ jobs:
         env:
           SNYK_TOKEN: ${{ secrets.SNYK_TOKEN }}
         run: |
-          snyk container monitor davidcrty/databasement-php:latest \
+          snyk container monitor ghcr.io/${{ github.repository_owner }}/databasement-php:latest \
             --file=docker/php/Dockerfile \
             --platform=linux/amd64 \
             --project-name=databasement-php \

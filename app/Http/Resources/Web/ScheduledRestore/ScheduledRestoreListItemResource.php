@@ -63,6 +63,7 @@ class ScheduledRestoreListItemResource extends WebResource
                     'force_database' => (bool) $this->getOption('force_database', false),
                     'owner_user' => (string) $this->getOption('owner_user', ''),
                     'parallel_restore' => (bool) $this->getOption('parallel_restore', false),
+                    'post_restore_queries' => (string) $this->getOption('post_restore_queries', ''),
                 ],
             ],
             'can' => [

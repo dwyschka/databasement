@@ -11,6 +11,8 @@ export interface ConnectionPayload {
     srv_enabled: boolean;
     connection_options: string;
     ssl_enabled: boolean;
+    phpmyadmin_enabled: boolean;
+    phpmyadmin_url: string;
     connection_database: string;
     dump_format: string;
     dump_privileges: boolean;
@@ -47,6 +49,8 @@ export function connectionPayload(data: ServerFormData, serverId: string | undef
         srv_enabled: data.srv_enabled,
         connection_options: data.connection_options,
         ssl_enabled: data.ssl_enabled,
+        phpmyadmin_enabled: data.phpmyadmin_enabled,
+        phpmyadmin_url: data.phpmyadmin_url,
         connection_database: data.connection_database,
         dump_format: data.dump_format,
         dump_privileges: data.dump_privileges,

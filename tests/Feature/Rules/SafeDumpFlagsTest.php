@@ -48,10 +48,13 @@ test('SafeDumpFlags accepts or rejects dump flags', function (DatabaseType $type
     'mongo output directory' => [DatabaseType::MONGODB, '--out=/app/public', false],
     'redis lua script' => [DatabaseType::REDIS, '--eval /tmp/x.lua', false],
     'sqlpackage target file' => [DatabaseType::MSSQL, '/tf:/app/public/shell.php', false],
+    'shopware-cli output file' => [DatabaseType::SHOPWARE, '--output=/app/public/shell.php', false],
+    'shopware-cli CA file' => [DatabaseType::SHOPWARE, '--ssl-ca=/etc/passwd', false],
 
     // The same spelling is a legitimate option on another engine.
     'mysql --force is not the postgres --file' => [DatabaseType::MYSQL, '-f', true],
     'redis repeat count is not the mysql --result-file' => [DatabaseType::REDIS, '-r 5', true],
+    'shopware-cli dump options that stay in the dump' => [DatabaseType::SHOPWARE, '--clean --anonymize --limit=order=100', true],
 ]);
 
 // mariadb-dump and pg_dump expand any unambiguous prefix of a long name, and

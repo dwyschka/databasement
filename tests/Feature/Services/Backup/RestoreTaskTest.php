@@ -495,3 +495,113 @@ test('execute restores an encrypted custom-format PostgreSQL snapshot', function
 
     expect($successLogs)->toContain('Restore completed successfully');
 });
+
+test('execute runs the custom post-restore queries against the restored database', function () {
+    $mockHandler = Mockery::mock(DatabaseInterface::class, App\Services\Backup\Databases\RunsCustomQueries::class);
+    $mockHandler->shouldReceive('prepareForRestore')->once()->andReturnNull();
+    $mockHandler->shouldReceive('restore')
+        ->once()
+        ->andReturn(new DatabaseOperationResult(command: "echo 'fake restore'"));
+    $mockHandler->shouldReceive('executeQueries')
+        ->once()
+        ->with('restored_db', ['UPDATE users SET password = NULL', 'DELETE FROM guest_sessions'], Mockery::type(InMemoryBackupLogger::class));
+
+    $mockProvider = Mockery::mock(DatabaseProvider::class);
+    $mockProvider->shouldReceive('makeFromConfig')->once()->andReturn($mockHandler);
+
+    setupDownloadMock();
+
+    $config = new RestoreConfig(
+        targetServer: buildTargetConfig(),
+        snapshotVolume: buildSnapshotVolumeConfig(),
+        snapshotFilename: 'backup.sql.gz',
+        snapshotFileSize: 1024,
+        snapshotCompressionType: CompressionType::GZIP,
+        snapshotDatabaseType: DatabaseType::MYSQL,
+        snapshotDatabaseName: 'sourcedb',
+        schemaName: 'restored_db',
+        workingDirectory: $this->tempDir.'/restore-queries-'.uniqid(),
+        // Semicolons separate the statements; blank ones are dropped.
+        postRestoreQueries: "UPDATE users SET password = NULL;\n\nDELETE FROM guest_sessions;",
+    );
+    mkdir($config->workingDirectory, 0755, true);
+
+    makeRestoreTask($mockProvider)->execute($config, new InMemoryBackupLogger);
+});
+
+test('execute skips the custom queries when the handler cannot run them', function () {
+    // Redis, MongoDB, SQLite and Firebird have no SQL dialect (or no PDO
+    // driver) here, so they do not implement RunsCustomQueries at all.
+    $mockProvider = buildMockRestoreProvider();
+    setupDownloadMock();
+
+    $config = new RestoreConfig(
+        targetServer: buildTargetConfig(),
+        snapshotVolume: buildSnapshotVolumeConfig(),
+        snapshotFilename: 'backup.sql.gz',
+        snapshotFileSize: 1024,
+        snapshotCompressionType: CompressionType::GZIP,
+        snapshotDatabaseType: DatabaseType::MYSQL,
+        snapshotDatabaseName: 'sourcedb',
+        schemaName: 'restored_db',
+        workingDirectory: $this->tempDir.'/restore-no-queries-'.uniqid(),
+        postRestoreQueries: 'DELETE FROM guest_sessions',
+    );
+    mkdir($config->workingDirectory, 0755, true);
+
+    makeRestoreTask($mockProvider)->execute($config, new InMemoryBackupLogger);
+});
+
+test('a Shopware snapshot restores into a MySQL server', function () {
+    // A Shopware dump is a plain SQL dump of a MySQL/MariaDB database, so the
+    // import goes through the ordinary client.
+    $mockProvider = buildMockRestoreProvider();
+    setupDownloadMock();
+
+    $config = new RestoreConfig(
+        targetServer: buildTargetConfig(),
+        snapshotVolume: buildSnapshotVolumeConfig(),
+        snapshotFilename: 'backup.sql.gz',
+        snapshotFileSize: 1024,
+        snapshotCompressionType: CompressionType::GZIP,
+        snapshotDatabaseType: DatabaseType::SHOPWARE,
+        snapshotDatabaseName: 'shopware',
+        schemaName: 'restored_db',
+        workingDirectory: $this->tempDir.'/restore-shopware-'.uniqid(),
+    );
+    mkdir($config->workingDirectory, 0755, true);
+
+    $logger = new InMemoryBackupLogger;
+    makeRestoreTask($mockProvider)->execute($config, $logger);
+
+    expect(collect($logger->getLogs())->where('level', 'success')->pluck('message')->all())
+        ->toContain('Restore completed successfully');
+});
+
+test('execute refuses to restore a Shopware snapshot into PostgreSQL', function () {
+    $mockProvider = Mockery::mock(DatabaseProvider::class);
+    $mockProvider->shouldReceive('makeFromConfig')->never();
+
+    $config = new RestoreConfig(
+        targetServer: new DatabaseConnectionConfig(
+            databaseType: DatabaseType::POSTGRESQL,
+            serverName: 'Target Server',
+            host: 'localhost',
+            port: 5432,
+            username: 'postgres',
+            password: 'secret',
+        ),
+        snapshotVolume: buildSnapshotVolumeConfig(),
+        snapshotFilename: 'backup.sql.gz',
+        snapshotFileSize: 1024,
+        snapshotCompressionType: CompressionType::GZIP,
+        snapshotDatabaseType: DatabaseType::SHOPWARE,
+        snapshotDatabaseName: 'shopware',
+        schemaName: 'restored_db',
+        workingDirectory: $this->tempDir.'/restore-shopware-pg-'.uniqid(),
+    );
+    mkdir($config->workingDirectory, 0755, true);
+
+    expect(fn () => makeRestoreTask($mockProvider)->execute($config, new InMemoryBackupLogger))
+        ->toThrow(App\Exceptions\Backup\RestoreException::class, 'Cannot restore shopware snapshot to postgres server');
+});

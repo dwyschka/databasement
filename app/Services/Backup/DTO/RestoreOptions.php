@@ -10,13 +10,19 @@ readonly class RestoreOptions
 {
     public ?string $ownerUser;
 
+    public ?string $postRestoreQueries;
+
     public function __construct(
         public bool $forceDatabase = false,
         ?string $ownerUser = null,
         public bool $parallelRestore = false,
+        ?string $postRestoreQueries = null,
     ) {
         $ownerUser = trim((string) $ownerUser);
         $this->ownerUser = $ownerUser !== '' ? $ownerUser : null;
+
+        $postRestoreQueries = trim((string) $postRestoreQueries);
+        $this->postRestoreQueries = $postRestoreQueries !== '' ? $postRestoreQueries : null;
     }
 
     /**
@@ -25,16 +31,18 @@ readonly class RestoreOptions
     public static function fromArray(array $options): self
     {
         $ownerUser = $options['owner_user'] ?? null;
+        $postRestoreQueries = $options['post_restore_queries'] ?? null;
 
         return new self(
             forceDatabase: filter_var($options['force_database'] ?? false, FILTER_VALIDATE_BOOLEAN),
             ownerUser: is_string($ownerUser) ? $ownerUser : null,
             parallelRestore: filter_var($options['parallel_restore'] ?? false, FILTER_VALIDATE_BOOLEAN),
+            postRestoreQueries: is_string($postRestoreQueries) ? $postRestoreQueries : null,
         );
     }
 
     /**
-     * @return array{force_database?: true, owner_user?: string, parallel_restore?: true}
+     * @return array{force_database?: true, owner_user?: string, parallel_restore?: true, post_restore_queries?: string}
      */
     public function toArray(): array
     {
@@ -42,6 +50,7 @@ readonly class RestoreOptions
             'force_database' => $this->forceDatabase ?: null,
             'owner_user' => $this->ownerUser,
             'parallel_restore' => $this->parallelRestore ?: null,
+            'post_restore_queries' => $this->postRestoreQueries,
         ]);
     }
 }

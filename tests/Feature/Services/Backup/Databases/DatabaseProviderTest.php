@@ -10,6 +10,7 @@ use App\Services\Backup\Databases\MongodbDatabase;
 use App\Services\Backup\Databases\MysqlDatabase;
 use App\Services\Backup\Databases\PostgresqlDatabase;
 use App\Services\Backup\Databases\RedisDatabase;
+use App\Services\Backup\Databases\ShopwareDatabase;
 use App\Services\Backup\Databases\SqliteDatabase;
 use App\Services\Backup\Filesystems\SftpFilesystem;
 use App\Services\SshTunnelService;
@@ -20,6 +21,7 @@ test('make returns correct handler for database type', function (DatabaseType $t
     expect($factory->make($type))->toBeInstanceOf($expectedClass);
 })->with([
     'mysql' => [DatabaseType::MYSQL, MysqlDatabase::class],
+    'shopware' => [DatabaseType::SHOPWARE, ShopwareDatabase::class],
     'postgresql' => [DatabaseType::POSTGRESQL, PostgresqlDatabase::class],
     'sqlite' => [DatabaseType::SQLITE, SqliteDatabase::class],
     'redis' => [DatabaseType::REDIS, RedisDatabase::class],
