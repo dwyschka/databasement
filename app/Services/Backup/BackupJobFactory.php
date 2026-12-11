@@ -210,7 +210,7 @@ class BackupJobFactory
             ]);
         }
 
-        if ($snapshot->database_type !== $targetServer->database_type) {
+        if (! $snapshot->database_type->canRestoreInto($targetServer->database_type)) {
             throw ValidationException::withMessages([
                 'snapshot_id' => 'Snapshot database type does not match the target server.',
             ]);

@@ -158,6 +158,26 @@ describe('store', function () {
             ->assertSessionHasErrors('target_server_id');
     });
 
+    test('a Shopware dump may restore into a MySQL or MariaDB target', function (string $targetType) {
+        $source = DatabaseServer::factory()->create(['database_type' => 'shopware']);
+        $target = DatabaseServer::factory()->create(['database_type' => $targetType]);
+
+        $this->actingAs(scheduledRestoreOperator())
+            ->post(route('scheduled-restores.store'), scheduledRestorePayload($source, $target))
+            ->assertSessionHasNoErrors();
+
+        expect(ScheduledRestore::where('name', 'Nightly refresh')->sole()->target_server_id)->toBe($target->id);
+    })->with(['mysql', 'mariadb']);
+
+    test('a Shopware dump is still refused a target of another format', function () {
+        $source = DatabaseServer::factory()->create(['database_type' => 'shopware']);
+        $target = DatabaseServer::factory()->create(['database_type' => 'postgres']);
+
+        $this->actingAs(scheduledRestoreOperator())
+            ->post(route('scheduled-restores.store'), scheduledRestorePayload($source, $target))
+            ->assertSessionHasErrors('target_server_id');
+    });
+
     test('every step\'s fields are required, with the form\'s messages', function () {
         $this->actingAs(scheduledRestoreOperator())
             ->post(route('scheduled-restores.store'), [])

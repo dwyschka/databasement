@@ -96,6 +96,25 @@ test('restore rejects incompatible snapshot database type', function () {
         ->assertJsonPath('message', 'Snapshot database type does not match the target server.');
 });
 
+test('a Shopware dump restores into a MySQL server', function () {
+    Queue::fake();
+
+    $user = User::factory()->withAbilities([Ability::OperateRestores->value])->create();
+    $mysqlServer = DatabaseServer::factory()->create(['database_type' => 'mysql']);
+    $snapshot = Snapshot::factory()->forServer(DatabaseServer::factory()->create(['database_type' => 'shopware']))
+        ->withFile()
+        ->create(['database_name' => 'shopware']);
+
+    $this->actingAs($user, 'sanctum')
+        ->postJson("/api/v1/database-servers/{$mysqlServer->id}/restore", [
+            'snapshot_id' => $snapshot->id,
+            'schema_name' => 'shopware_restore',
+        ])
+        ->assertAccepted();
+
+    expect(Restore::where('snapshot_id', $snapshot->id)->sole()->target_server_id)->toBe($mysqlServer->id);
+});
+
 test('restore validates schema name format for non-sqlite servers', function () {
     $user = User::factory()->create();
     $server = DatabaseServer::factory()->create(['database_type' => 'mysql']);

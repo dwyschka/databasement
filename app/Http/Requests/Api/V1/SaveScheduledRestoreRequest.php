@@ -81,7 +81,7 @@ class SaveScheduledRestoreRequest extends FormRequest
             return;
         }
 
-        if ($source->database_type !== $target->database_type) {
+        if (! $source->database_type->canRestoreInto($target->database_type)) {
             $validator->errors()->add(
                 'target_server_id',
                 __('Target server type must match the source server type.')
