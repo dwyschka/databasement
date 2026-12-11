@@ -1,3 +1,5 @@
+import { decodeUrlPart, unbracketHost } from './url-parts';
+
 /**
  * Reads the `ssh://user@host:port` URL hosting panels hand out, so the SSH
  * fields can be filled from one paste instead of four.
@@ -32,14 +34,14 @@ export function parseSshUrl(value: string): SshUrlParts | null {
     const parts: SshUrlParts = {};
 
     if (url.username !== '') {
-        parts.username = decodePart(url.username);
+        parts.username = decodeUrlPart(url.username);
     }
     if (url.password !== '') {
-        parts.password = decodePart(url.password);
+        parts.password = decodeUrlPart(url.password);
     }
 
     // An IPv6 literal keeps its brackets in the URL; ssh wants it bare.
-    const host = url.hostname.replace(/^\[(.*)\]$/, '$1');
+    const host = unbracketHost(url.hostname);
     if (host !== '') {
         parts.host = host;
     }
@@ -48,13 +50,4 @@ export function parseSshUrl(value: string): SshUrlParts | null {
     }
 
     return parts;
-}
-
-/** A `%`-escaped user or password; left as typed when it does not decode. */
-function decodePart(value: string): string {
-    try {
-        return decodeURIComponent(value);
-    } catch {
-        return value;
-    }
 }

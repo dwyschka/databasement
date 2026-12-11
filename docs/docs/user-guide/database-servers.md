@@ -38,6 +38,8 @@ Databasement uses standard CLI tools to perform backup and restore operations. T
 
 ## Connection Requirements
 
+Every server form asks for its host, port and credentials. If your provider hands out a connection URL such as `mysql://db_user:secret@db.example.com:3306/app`, click the link icon next to **Host** and paste it there: host, port, username and password are filled in, and for PostgreSQL the database it names lands in **Connection database**. MongoDB URLs also set **Authentication Database** from `?authSource=` and switch on **Use DNS Seed List (SRV)** for a `mongodb+srv://` URL.
+
 ### MySQL / MariaDB
 
 Both types use the same connection fields and the same grants. Pick the one that matches the server: **MySQL** for Oracle MySQL, **MariaDB** for MariaDB 10.2 and newer, **Shopware** for a shop.

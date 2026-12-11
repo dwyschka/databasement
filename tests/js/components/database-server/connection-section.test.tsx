@@ -141,3 +141,58 @@ describe('server form: connection', () => {
         await waitFor(() => expect(screen.queryByText('pg_dump --verbose')).not.toBeInTheDocument());
     });
 });
+
+describe('server form: database URL', () => {
+    it('fills host, port and credentials from a pasted MySQL URL', async () => {
+        const { user } = renderCreate();
+
+        await pickType(user, /MySQL/);
+        await user.click(screen.getByRole('button', { name: 'Fill in from a database URL' }));
+        await user.type(screen.getByRole('textbox', { name: 'Database URL' }), 'mysql://app:secret@db.example.com:3307/shop');
+        // The dialog says what the URL resolved to, with the password masked.
+        expect(screen.getByText('mysql://app:****@db.example.com:3307/shop')).toBeInTheDocument();
+        await user.click(screen.getByRole('button', { name: 'Fill in fields' }));
+
+        expect(screen.getByRole('textbox', { name: 'Host' })).toHaveValue('db.example.com');
+        expect(screen.getByRole('spinbutton', { name: 'Port' })).toHaveValue(3307);
+        expect(screen.getByRole('textbox', { name: 'Username' })).toHaveValue('app');
+        expect(screen.getByLabelText('Password')).toHaveValue('secret');
+    });
+
+    it('puts the database of a PostgreSQL URL in the connection database', async () => {
+        const { user } = renderCreate();
+
+        await pickType(user, /PostgreSQL/);
+        await user.click(screen.getByRole('button', { name: 'Fill in from a database URL' }));
+        await user.type(screen.getByRole('textbox', { name: 'Database URL' }), 'postgres://app@db.example.com:5432/shop{Enter}');
+
+        expect(screen.getByRole('textbox', { name: 'Connection database' })).toHaveValue('shop');
+    });
+
+    it('switches a MongoDB URL between a seed list and a plain host', async () => {
+        const { user } = renderCreate();
+
+        await pickType(user, /MongoDB/);
+        await user.click(screen.getByRole('button', { name: 'Fill in from a database URL' }));
+        await user.type(
+            screen.getByRole('textbox', { name: 'Database URL' }),
+            'mongodb+srv://atlas:pw@cluster0.mongodb.net/app?authSource=admin{Enter}',
+        );
+
+        expect(screen.getByRole('textbox', { name: 'Host' })).toHaveValue('cluster0.mongodb.net');
+        expect(screen.getByRole('textbox', { name: 'Authentication Database' })).toHaveValue('admin');
+        // An SRV connection hides its port.
+        expect(screen.queryByRole('spinbutton', { name: 'Port' })).not.toBeInTheDocument();
+    });
+
+    it('refuses anything that is not a database URL', async () => {
+        const { user } = renderCreate();
+
+        await pickType(user, /MySQL/);
+        await user.click(screen.getByRole('button', { name: 'Fill in from a database URL' }));
+        await user.type(screen.getByRole('textbox', { name: 'Database URL' }), 'https://example.com');
+
+        expect(screen.getByText('That is not a database URL.')).toBeInTheDocument();
+        expect(screen.getByRole('button', { name: 'Fill in fields' })).toBeDisabled();
+    });
+});
