@@ -24,6 +24,39 @@ describe('server form: SSH tunnel', () => {
         expect(screen.getByLabelText('SSH Password')).toBeRequired();
     });
 
+    it('fills host, port and username from a pasted SSH URL', async () => {
+        const { user } = renderCreate();
+
+        await user.click(screen.getByRole('radio', { name: /MySQL/ }));
+        await user.click(screen.getByRole('switch', { name: 'Use SSH Tunnel' }));
+        await user.click(screen.getByRole('radio', { name: /Create new/ }));
+
+        await user.type(screen.getByRole('textbox', { name: 'SSH URL' }), 'ssh://muehle_nimbits@s43s30.meinserver.io:2222');
+
+        expect(screen.getByRole('textbox', { name: 'SSH Host' })).toHaveValue('s43s30.meinserver.io');
+        expect(screen.getByRole('spinbutton', { name: 'SSH Port' })).toHaveValue(2222);
+        expect(screen.getByRole('textbox', { name: 'SSH Username' })).toHaveValue('muehle_nimbits');
+    });
+
+    it('keeps the port when the URL leaves it out, and ignores text that is no SSH URL', async () => {
+        const { user } = renderCreate();
+
+        await user.click(screen.getByRole('radio', { name: /MySQL/ }));
+        await user.click(screen.getByRole('switch', { name: 'Use SSH Tunnel' }));
+        await user.click(screen.getByRole('radio', { name: /Create new/ }));
+
+        await user.type(screen.getByRole('textbox', { name: 'SSH URL' }), 'ssh://muehle_nimbits@s43s30.meinserver.io');
+
+        expect(screen.getByRole('textbox', { name: 'SSH Host' })).toHaveValue('s43s30.meinserver.io');
+        expect(screen.getByRole('spinbutton', { name: 'SSH Port' })).toHaveValue(22);
+
+        await user.click(screen.getByRole('textbox', { name: 'SSH URL' }));
+        await user.keyboard('{Control>}a{/Control}not a url');
+
+        // The fields keep what the URL gave them.
+        expect(screen.getByRole('textbox', { name: 'SSH Host' })).toHaveValue('s43s30.meinserver.io');
+    });
+
     it('generates a keypair and shows its public key once', async () => {
         const request = answerJson({ 'ssh-keys': { body: { privateKey: 'PRIVATE KEY', publicKey: 'ssh-ed25519 AAAA databasement:prod' } } });
         const { user } = renderCreate();

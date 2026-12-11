@@ -10,6 +10,7 @@ import { Toggle } from '@/components/ui/toggle';
 import { useJsonAction } from '@/hooks/use-json-action';
 import { cn } from '@/lib/cn';
 import { __ } from '@/lib/i18n';
+import { parseSshUrl } from '@/lib/ssh-url';
 
 import type { ConnectionPayload } from './connection-payload';
 import { SshCredentials } from './ssh-credentials';
@@ -47,6 +48,7 @@ export function SshTunnelSection({ data, errors, update, sshConfigs, sftp, paylo
     const test = useJsonAction<ConnectionPayload, SshTestResult>(testSsh());
     const [result, setResult] = useState<SshTestResult | null>(null);
     const [publicKey, setPublicKey] = useState('');
+    const [sshUrl, setSshUrl] = useState('');
     const [showFields, setShowFields] = useState(data.ssh_config_mode !== 'existing');
     const latestTest = useRef(0);
 
@@ -61,6 +63,39 @@ export function SshTunnelSection({ data, errors, update, sshConfigs, sftp, paylo
     const reset = () => {
         clearResult();
         setPublicKey('');
+        setSshUrl('');
+    };
+
+    /**
+     * The pasted URL fills the fields it names, and leaves the rest alone so
+     * typing it out does not wipe what is already there.
+     */
+    const applySshUrl = (value: string) => {
+        setSshUrl(value);
+
+        const parts = parseSshUrl(value);
+        if (parts === null) {
+            return;
+        }
+
+        const filled: Partial<ServerFormData> = {};
+        if (parts.username !== undefined) {
+            filled.ssh_username = parts.username;
+        }
+        if (parts.password !== undefined) {
+            filled.ssh_password = parts.password;
+        }
+        if (parts.host !== undefined) {
+            filled.ssh_host = parts.host;
+        }
+        if (parts.port !== undefined) {
+            filled.ssh_port = parts.port;
+        }
+
+        if (Object.keys(filled).length > 0) {
+            clearResult();
+            update(filled);
+        }
     };
 
     const pickConfig = (id: string | undefined) => {
@@ -181,6 +216,15 @@ export function SshTunnelSection({ data, errors, update, sshConfigs, sftp, paylo
 
                     {(showFields || hasSshErrors || data.ssh_config_mode !== 'existing' || sshConfigs.length === 0) && (
                         <div className="space-y-4">
+                            <Input
+                                label={__('SSH URL')}
+                                placeholder="ssh://ssh_user@bastion.example.com:22"
+                                hint={__('Paste the URL your host gives you and its user, host and port are filled in below.')}
+                                autoComplete="off"
+                                value={sshUrl}
+                                onChange={(event) => applySshUrl(event.target.value)}
+                            />
+
                             <div className="grid grid-cols-1 gap-3 sm:grid-cols-6">
                                 <Input
                                     className="sm:col-span-3"
@@ -193,7 +237,7 @@ export function SshTunnelSection({ data, errors, update, sshConfigs, sftp, paylo
                                 />
                                 <Input
                                     className="sm:col-span-1"
-                                    label={__('Port')}
+                                    label={__('SSH Port')}
                                     placeholder="22"
                                     type="number"
                                     min="1"
@@ -205,7 +249,7 @@ export function SshTunnelSection({ data, errors, update, sshConfigs, sftp, paylo
                                 />
                                 <Input
                                     className="sm:col-span-2"
-                                    label={__('Username')}
+                                    label={__('SSH Username')}
                                     placeholder={__('ssh_user')}
                                     required
                                     autoComplete="off"
