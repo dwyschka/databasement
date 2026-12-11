@@ -13,6 +13,7 @@
 use App\Enums\BackupJobStatus;
 use App\Jobs\ProcessBackupJob;
 use App\Jobs\ProcessRestoreJob;
+use App\Services\Adminer\AdminerSshTunnel;
 use App\Services\Backup\BackupJobFactory;
 use App\Services\Backup\Databases\DatabaseProvider;
 use App\Services\Backup\Filesystems\FilesystemProvider;
@@ -111,4 +112,30 @@ test('MySQL backup and restore through SSH tunnel', function () {
     expect($stmt)->not->toBeFalse();
     $tables = $stmt->fetchAll(PDO::FETCH_COLUMN);
     expect($tables)->not->toBeEmpty();
+});
+
+test('an Adminer tunnel stays reachable after the request that opened it', function () {
+    $server = IntegrationTestHelpers::createDatabaseServerWithSshTunnel('mysql');
+    $server->load('sshConfig');
+
+    // Short TTL: the tunnel has to die with the test, not hours later.
+    config(['services.adminer.ssh_tunnel_ttl' => 60]);
+
+    $tunnels = app(AdminerSshTunnel::class);
+    $endpoint = $tunnels->endpoint($server);
+
+    expect($endpoint['host'])->toBe('127.0.0.1')
+        ->and($endpoint['port'])->toBeGreaterThan(0)
+        ->and(app(SshTunnelService::class)->isListening($endpoint['port']))->toBeTrue();
+
+    // A later request (Adminer's next page load) comes back to the same endpoint.
+    expect($tunnels->endpoint($server))->toBe($endpoint);
+
+    $pdo = new PDO(
+        sprintf('mysql:host=%s;port=%d', $endpoint['host'], $endpoint['port']),
+        $server->username,
+        $server->getDecryptedPassword(),
+    );
+
+    expect((int) $pdo->query('SELECT 1')->fetchColumn())->toBe(1);
 });

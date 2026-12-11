@@ -14,6 +14,9 @@ class SshTunnelService
 
     private const WAIT_INTERVAL_MS = 100;
 
+    /** How long a request waits for a detached tunnel before giving up. */
+    private const DETACHED_WAIT_SECONDS = 15;
+
     /** Overrides {@see CONNECTION_TIMEOUT_SECONDS} for the tunnel being opened. */
     private ?int $connectTimeoutSeconds = null;
 
@@ -24,6 +27,8 @@ class SshTunnelService
     private ?string $keyFile = null;
 
     private ?string $askPassScript = null;
+
+    private ?int $detachedPid = null;
 
     /**
      * Establish an SSH tunnel for the given database server.
@@ -109,6 +114,119 @@ class SshTunnelService
         ];
     }
 
+    /**
+     * Open a tunnel in a process that outlives the current request.
+     *
+     * Adminer runs inside the PHP process and remembers the endpoint it
+     * logged in to for the whole browsing session, so the tunnel has to
+     * survive between requests — and PHP stops any Symfony Process when the
+     * request ends. The tunnel is therefore started detached from the shell
+     * and bounded by `timeout`, so it cannot outlive the given TTL; the next
+     * request reopens it on the same port.
+     *
+     * @param  int  $ttlSeconds  How long the tunnel may live at most
+     *
+     * @throws SshTunnelException
+     */
+    public function openDetached(DatabaseServer $server, int $localPort, int $ttlSeconds): void
+    {
+        if (! $server->requiresSshTunnel()) {
+            throw new SshTunnelException('SSH tunnel is not configured for this server');
+        }
+
+        $sshConfig = $server->sshConfig;
+        if ($sshConfig === null) {
+            throw new SshTunnelException('SSH configuration not found for this server');
+        }
+
+        $sshConfig = $sshConfig->getDecrypted();
+        $this->localPort = $localPort;
+        $this->detachedPid = null;
+
+        $logFile = tempnam(sys_get_temp_dir(), 'ssh_tunnel_log_');
+        if ($logFile === false) {
+            throw new SshTunnelException('Failed to create a temporary file for the SSH tunnel output');
+        }
+
+        try {
+            $command = $this->buildSshCommand(
+                sshHost: $sshConfig['host'] ?? '',
+                sshPort: (int) ($sshConfig['port'] ?? 22),
+                sshUsername: $sshConfig['username'] ?? '',
+                authType: $sshConfig['auth_type'] ?? 'password',
+                password: $sshConfig['password'] ?? null,
+                privateKey: $sshConfig['private_key'] ?? null,
+                keyPassphrase: $sshConfig['key_passphrase'] ?? null,
+                remoteHost: $server->host,
+                remotePort: $server->port,
+                localPort: $localPort,
+                compression: (bool) ($sshConfig['compression'] ?? false),
+                detached: true,
+            );
+
+            // `&` puts ssh in the background so this request does not wait for
+            // it; stdin/stdout/stderr are redirected so nothing keeps the
+            // pipes (and with them the request) open.
+            $shell = sprintf(
+                'nohup timeout %d sh -c %s < /dev/null > %s 2>&1 & echo $!',
+                max(1, $ttlSeconds),
+                escapeshellarg($command),
+                escapeshellarg($logFile),
+            );
+
+            try {
+                $process = $this->createTunnelProcess($shell);
+                $process->setTimeout(self::CONNECTION_TIMEOUT_SECONDS + 5);
+                $process->run();
+                // The shell prints the pid of the backgrounded `timeout`, which
+                // lets the wait below stop as soon as ssh gave up.
+                $this->detachedPid = (int) trim($process->getOutput());
+            } catch (\Throwable $e) {
+                throw new SshTunnelException('Failed to start SSH tunnel process: '.$e->getMessage(), previous: $e);
+            }
+
+            if (! $this->waitForDetachedTunnel()) {
+                throw new SshTunnelException(
+                    'Failed to establish SSH tunnel: '.$this->sanitizeError($this->readLog($logFile)),
+                );
+            }
+        } finally {
+            $this->cleanupTempFiles();
+            @unlink($logFile);
+        }
+    }
+
+    /**
+     * Whether something accepts connections on the given local port.
+     */
+    public function isListening(int $port): bool
+    {
+        $socket = @fsockopen('127.0.0.1', $port, $errno, $errstr, 0.2);
+        if ($socket === false) {
+            return false;
+        }
+
+        fclose($socket);
+
+        return true;
+    }
+
+    /**
+     * Whether the given local port can still be bound, i.e. is free.
+     */
+    public function isAvailable(int $port): bool
+    {
+        $socket = @socket_create(AF_INET, SOCK_STREAM, SOL_TCP);
+        if ($socket === false) {
+            return false;
+        }
+
+        $bound = @socket_bind($socket, '127.0.0.1', $port);
+        socket_close($socket);
+
+        return $bound;
+    }
+
     private function connectTimeout(): int
     {
         return $this->connectTimeoutSeconds ?? self::CONNECTION_TIMEOUT_SECONDS;
@@ -124,6 +242,7 @@ class SshTunnelService
         }
 
         $this->tunnelProcess = null;
+        $this->detachedPid = null;
         $this->localPort = null;
         $this->connectTimeoutSeconds = null;
         $this->cleanupTempFiles();
@@ -235,7 +354,8 @@ class SshTunnelService
         string $remoteHost,
         int $remotePort,
         int $localPort,
-        bool $compression = false
+        bool $compression = false,
+        bool $detached = false,
     ): string {
         // BatchMode=yes only for passphrase-less key auth; password and key+passphrase need interactive mode
         $batchMode = $authType === 'key' && empty($keyPassphrase);
@@ -255,7 +375,8 @@ class SshTunnelService
             $authType,
             $password,
             $privateKey,
-            $keyPassphrase
+            $keyPassphrase,
+            detached: $detached,
         );
     }
 
@@ -323,7 +444,8 @@ class SshTunnelService
         ?string $password,
         ?string $privateKey,
         ?string $keyPassphrase,
-        string $remoteCommand = ''
+        string $remoteCommand = '',
+        bool $detached = false,
     ): string {
         $optionsString = implode(' ', array_map('escapeshellarg', $sshOptions));
 
@@ -347,9 +469,15 @@ class SshTunnelService
                     throw $e;
                 }
 
+                // A detached tunnel is ended by `timeout`, which signals the
+                // process it started: a setsid in between would move ssh to
+                // another session and let the tunnel outlive its TTL.
+                $sshBinary = $detached ? 'ssh' : 'setsid ssh';
+
                 return sprintf(
-                    'SSH_ASKPASS=%s SSH_ASKPASS_REQUIRE=force setsid ssh %s %s%s',
+                    'SSH_ASKPASS=%s SSH_ASKPASS_REQUIRE=force %s %s %s%s',
                     escapeshellarg($this->askPassScript),
+                    $sshBinary,
                     $optionsString,
                     $destination,
                     $suffix
@@ -446,6 +574,64 @@ class SshTunnelService
         }
 
         return false;
+    }
+
+    /**
+     * Wait for a detached tunnel to listen on its local port.
+     *
+     * The process is not ours to watch, so a concurrent request winning the
+     * bind race simply makes this return true.
+     *
+     * Protected to allow mocking in tests.
+     */
+    protected function waitForDetachedTunnel(): bool
+    {
+        $attempts = (int) ceil(self::DETACHED_WAIT_SECONDS * 1000 / self::WAIT_INTERVAL_MS);
+
+        for ($i = 0; $i < $attempts; $i++) {
+            if ($this->localPort !== null && $this->isListening($this->localPort)) {
+                return true;
+            }
+
+            if ($this->detachedPid !== null && ! $this->isProcessAlive($this->detachedPid)) {
+                return false;
+            }
+
+            usleep(self::WAIT_INTERVAL_MS * 1000);
+        }
+
+        return false;
+    }
+
+    /**
+     * Whether a detached tunnel process is still around. Unknown is treated
+     * as alive, so the wait keeps polling instead of failing early.
+     */
+    private function isProcessAlive(int $pid): bool
+    {
+        if ($pid <= 0) {
+            return true;
+        }
+
+        if (function_exists('posix_kill')) {
+            return posix_kill($pid, 0);
+        }
+
+        if (is_dir('/proc')) {
+            return file_exists('/proc/'.$pid);
+        }
+
+        return true;
+    }
+
+    /**
+     * Read what a detached ssh wrote before giving up.
+     */
+    private function readLog(string $logFile): string
+    {
+        $output = @file_get_contents($logFile);
+
+        return is_string($output) ? trim($output) : '';
     }
 
     /**

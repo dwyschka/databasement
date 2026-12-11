@@ -378,3 +378,89 @@ test('establish bounds the tunnel by the caller timeout instead of the default',
     'caller sets a short bound' => [3, "'ConnectTimeout=3'"],
     'caller sets none' => [null, "'ConnectTimeout=30'"],
 ]);
+
+test('openDetached refuses a server without SSH config', function () {
+    $server = DatabaseServer::factory()->make(['database_type' => 'mysql']);
+
+    expect(fn () => (new SshTunnelService)->openDetached($server, 21999, 300))
+        ->toThrow(SshTunnelException::class, 'SSH tunnel is not configured for this server');
+});
+
+test('openDetached starts ssh in the background, bounded by timeout', function () {
+    $sshConfig = new DatabaseServerSshConfig;
+    $sshConfig->host = 'bastion.example.com';
+    $sshConfig->port = 22;
+    $sshConfig->username = 'tunnel_user';
+    $sshConfig->auth_type = 'password';
+    $sshConfig->password = 'ssh_password';
+
+    $server = new DatabaseServer;
+    $server->host = 'database.internal';
+    $server->port = 3306;
+    $server->database_type = 'mysql';
+    $server->ssh_config_id = 'temp';
+    $server->setRelation('sshConfig', $sshConfig);
+
+    $mockProcess = Mockery::mock(\Symfony\Component\Process\Process::class);
+    $mockProcess->shouldReceive('setTimeout')->once();
+    $mockProcess->shouldReceive('run')->once();
+    $mockProcess->shouldReceive('getOutput')->once()->andReturn("4242\n");
+
+    $service = Mockery::mock(SshTunnelService::class)->makePartial();
+    $service->shouldAllowMockingProtectedMethods();
+    $service->shouldReceive('createTunnelProcess')
+        ->once()
+        ->andReturnUsing(function (string $command) use ($mockProcess) {
+            // Detached: ssh runs in the background behind `timeout`, with all
+            // its streams off the request's pipes.
+            expect($command)->toContain('nohup timeout 300 sh -c ')
+                ->and($command)->not->toContain('setsid')
+                ->and($command)->toContain('21999:database.internal:3306')
+                ->and($command)->toContain('& echo $!');
+
+            return $mockProcess;
+        });
+    $service->shouldReceive('waitForDetachedTunnel')->once()->andReturn(true);
+    $service->shouldReceive('isListening')->never();
+
+    $service->openDetached($server, 21999, 300);
+
+    expect($service->getLocalPort())->toBe(21999);
+});
+
+test('openDetached reports the ssh output when the tunnel never listens', function () {
+    $sshConfig = new DatabaseServerSshConfig;
+    $sshConfig->host = 'bastion.example.com';
+    $sshConfig->port = 22;
+    $sshConfig->username = 'tunnel_user';
+    $sshConfig->auth_type = 'password';
+    $sshConfig->password = 'ssh_password';
+
+    $server = new DatabaseServer;
+    $server->host = 'database.internal';
+    $server->port = 3306;
+    $server->database_type = 'mysql';
+    $server->ssh_config_id = 'temp';
+    $server->setRelation('sshConfig', $sshConfig);
+
+    $mockProcess = Mockery::mock(\Symfony\Component\Process\Process::class);
+    $mockProcess->shouldReceive('setTimeout')->once();
+    $mockProcess->shouldReceive('run')->once();
+    $mockProcess->shouldReceive('getOutput')->once()->andReturn('');
+
+    $service = Mockery::mock(SshTunnelService::class)->makePartial();
+    $service->shouldAllowMockingProtectedMethods();
+    $service->shouldReceive('createTunnelProcess')->once()->andReturn($mockProcess);
+    $service->shouldReceive('waitForDetachedTunnel')->once()->andReturn(false);
+
+    expect(fn () => $service->openDetached($server, 21999, 300))
+        ->toThrow(SshTunnelException::class, 'Failed to establish SSH tunnel');
+});
+
+test('isAvailable tells a free port from a taken one', function () {
+    $service = new SshTunnelService;
+
+    // Port 0 is never listened on, so it stays bindable.
+    expect($service->isAvailable(0))->toBeTrue()
+        ->and($service->isListening(0))->toBeFalse();
+});

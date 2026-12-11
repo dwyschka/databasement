@@ -281,7 +281,9 @@ Free-form flags appended to the dump command, for example `--no-tablespaces --co
 
 ## Browsing Data with Adminer
 
-Databasement can launch [Adminer](https://www.adminer.org/) directly against a registered server to inspect schema and run queries from the browser. Supported for **MySQL**, **PostgreSQL**, **Shopware** and **SQLite** servers that connect without an SSH tunnel.
+Databasement can launch [Adminer](https://www.adminer.org/) directly against a registered server to inspect schema and run queries from the browser. Supported for **MySQL**, **MariaDB**, **PostgreSQL**, **Shopware** and **SQLite** servers.
+
+A server that is only reachable through an SSH tunnel works too: Databasement opens its own tunnel for the browser session and hands Adminer the local endpoint. The tunnel is reopened on the same port on demand and ends on its own after `ADMINER_SSH_TUNNEL_TTL` seconds (default 4 hours), so no cleanup is needed. **Agent**-backed servers remain out, since only the agent can reach them, and so does a **SQLite** file on a remote host, which Adminer would look for inside the Databasement container.
 
 Access is controlled by the `use-adminer` ability, held by **Admin** in the seeded defaults. A Super Admin can grant or revoke it on any role under **Configuration → Roles**. For roles that hold the ability, a *Browse* action appears on compatible servers in the Database Servers list and opens Adminer pre-authenticated with the server's stored credentials.
 

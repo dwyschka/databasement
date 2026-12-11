@@ -151,14 +151,24 @@ class DatabaseServer extends Model
 
     /**
      * Check if this server supports browsing via Adminer.
-     * Requires a compatible database type (MySQL, PostgreSQL, SQLite), no SSH, and no agent.
-     * Agent-backed servers are outbound-only and unreachable directly, so Adminer cannot connect.
+     * Requires a compatible database type and no agent.
+     *
+     * Agent-backed servers are outbound-only and unreachable directly, so
+     * Adminer cannot connect. A server behind an SSH tunnel is reachable
+     * through one that Databasement opens itself, except for SQLite, whose
+     * file stays on the remote host.
      */
     public function supportsAdminer(): bool
     {
-        return in_array($this->database_type, [DatabaseType::MYSQL, DatabaseType::MARIADB, DatabaseType::SHOPWARE, DatabaseType::POSTGRESQL, DatabaseType::SQLITE])
-            && $this->ssh_config_id === null
-            && $this->agent_id === null;
+        if ($this->agent_id !== null) {
+            return false;
+        }
+
+        if ($this->database_type === DatabaseType::SQLITE && $this->ssh_config_id !== null) {
+            return false;
+        }
+
+        return in_array($this->database_type, [DatabaseType::MYSQL, DatabaseType::MARIADB, DatabaseType::SHOPWARE, DatabaseType::POSTGRESQL, DatabaseType::SQLITE], true);
     }
 
     /**

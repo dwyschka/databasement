@@ -1,9 +1,12 @@
 <?php
 
 use App\Enums\Ability;
+use App\Exceptions\SshTunnelException;
+use App\Models\Agent;
 use App\Models\Backup;
 use App\Models\DatabaseServer;
 use App\Models\User;
+use App\Services\Adminer\AdminerSshTunnel;
 use App\Services\AdminerService;
 
 beforeEach(function () {
@@ -21,15 +24,84 @@ test('without use-adminer, adminer is forbidden', function () {
         ->assertForbidden();
 });
 
-test('adminer is forbidden for servers using SSH', function () {
+test('adminer is forbidden for agent-backed servers', function () {
     $user = User::factory()->withAbilities([Ability::UseAdminer->value])->create();
-    $server = DatabaseServer::factory()->withSshTunnel()->withoutBackups()->create(['database_type' => 'mysql']);
+    $server = DatabaseServer::factory()->withoutBackups()->create([
+        'database_type' => 'mysql',
+        'agent_id' => Agent::factory()->create()->id,
+    ]);
 
     session()->put('adminer_server_id', $server->id);
 
     $this->actingAs($user)
         ->get(route('adminer'))
         ->assertForbidden();
+});
+
+test('adminer connects through the SSH tunnel of a server behind one', function () {
+    $user = User::factory()->withAbilities([Ability::UseAdminer->value])->create();
+    $server = DatabaseServer::factory()->withSshTunnel()->withoutBackups()->create([
+        'database_type' => 'mysql',
+        'username' => 'admin',
+        'password' => 'secret',
+    ]);
+
+    $this->mock(AdminerSshTunnel::class)
+        ->shouldReceive('endpoint')
+        ->once()
+        ->withArgs(fn (DatabaseServer $target) => $target->is($server))
+        ->andReturn(['host' => '127.0.0.1', 'port' => 21000]);
+
+    $this->mock(AdminerService::class)
+        ->shouldReceive('render')
+        ->once()
+        ->withArgs(fn ($credentials) => $credentials['server'] === '127.0.0.1:21000'
+            && $credentials['username'] === 'admin');
+
+    session()->put('adminer_server_id', $server->id);
+
+    $this->actingAs($user)
+        ->get(route('adminer'))
+        ->assertOk();
+});
+
+test('a tunnel that cannot be opened is reported in the frame', function () {
+    $user = User::factory()->withAbilities([Ability::UseAdminer->value])->create();
+    $server = DatabaseServer::factory()->withSshTunnel()->withoutBackups()->create(['database_type' => 'mysql']);
+
+    $this->mock(AdminerSshTunnel::class)
+        ->shouldReceive('endpoint')
+        ->once()
+        ->andThrow(new SshTunnelException('Failed to establish SSH tunnel: Permission denied'));
+
+    $this->mock(AdminerService::class)->shouldNotReceive('render');
+
+    session()->put('adminer_server_id', $server->id);
+
+    $this->actingAs($user)
+        ->get(route('adminer'))
+        ->assertStatus(502)
+        ->assertSee('Failed to establish SSH tunnel: Permission denied');
+});
+
+test('later requests keep the tunnel of the browsed server alive', function () {
+    $user = User::factory()->withAbilities([Ability::UseAdminer->value])->create();
+    $server = DatabaseServer::factory()->withSshTunnel()->withoutBackups()->create(['database_type' => 'mysql']);
+
+    $this->mock(AdminerSshTunnel::class)
+        ->shouldReceive('endpoint')
+        ->once()
+        ->withArgs(fn (DatabaseServer $target) => $target->is($server))
+        ->andReturn(['host' => '127.0.0.1', 'port' => 21000]);
+
+    // Adminer uses its own session now; only the tunnel still needs attention.
+    $this->mock(AdminerService::class)->shouldReceive('render')->once()->with(null);
+
+    session()->put('adminer_tunnel_server_id', $server->id);
+
+    $this->actingAs($user)
+        ->get(route('adminer'))
+        ->assertOk();
 });
 
 test('adminer is forbidden for unsupported database types', function (string $factoryState) {

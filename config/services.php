@@ -32,6 +32,11 @@ return [
     'adminer' => [
         'demo_username' => env('ADMINER_DEMO_USERNAME'),
         'demo_password' => env('ADMINER_DEMO_PASSWORD'),
+
+        // Seconds an SSH tunnel opened for Adminer may live. Adminer keeps the
+        // endpoint it logged in to, so a longer tunnel means fewer hiccups for
+        // a long browsing session; the next request reopens it on the same port.
+        'ssh_tunnel_ttl' => (int) env('ADMINER_SSH_TUNNEL_TTL', 14400),
     ],
 
     /*

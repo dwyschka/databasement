@@ -101,6 +101,24 @@ test('supportsAdminer is false for agent-backed servers', function () {
         ->and($direct->supportsAdminer())->toBeTrue();
 });
 
+test('supportsAdminer accepts a server behind an SSH tunnel', function (string $type, bool $expected) {
+    $server = DatabaseServer::factory()->withSshTunnel()->create(['database_type' => $type]);
+
+    expect($server->supportsAdminer())->toBe($expected);
+})->with([
+    'mysql' => ['mysql', true],
+    'mariadb' => ['mariadb', true],
+    'postgres' => ['postgres', true],
+    'shopware' => ['shopware', true],
+]);
+
+test('supportsAdminer is false for a SQLite file on a remote host', function () {
+    // The file lives on the other side of the tunnel; Adminer would look for it here.
+    $server = DatabaseServer::factory()->sqliteRemote()->create();
+
+    expect($server->supportsAdminer())->toBeFalse();
+});
+
 test('requiresSftpTransfer returns correct value', function () {
     $sqliteWithSsh = DatabaseServer::factory()->sqliteRemote()->create();
     $sqliteLocal = DatabaseServer::factory()->sqlite()->create();
