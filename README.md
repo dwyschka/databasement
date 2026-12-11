@@ -37,7 +37,7 @@
 
 ## Features
 
-- **Multi-database support** - Manage MySQL, PostgreSQL, MariaDB, Shopware, Microsoft SQL Server, MongoDB, SQLite, Firebird, and Redis/Valkey servers from a single interface
+- **Multi-database support** - Manage MySQL, MariaDB, PostgreSQL, Shopware, Microsoft SQL Server, MongoDB, SQLite, Firebird, and Redis/Valkey servers from a single interface, each with the client that knows it
 - **SSH tunnel support** - Connect to databases in private networks through a bastion/jump server with password or key-based authentication
 - **Remote agents** - Back up databases in firewalled or isolated networks with no inbound port: a lightweight agent connects out over HTTPS, dumps locally, and uploads to your storage
 - **Automated backups** - Schedule recurring backups on daily or weekly intervals. Flexible retention policies: simple time-based (days) or GFS (grandfather-father-son)
@@ -89,7 +89,7 @@ Open http://localhost:2226 and create your first admin account.
 | Engine     | Supported Versions             | CLI Tool                     | Restore |
 |------------|--------------------------------|------------------------------|---------|
 | MySQL      | 5.5, 5.6, 5.7, 8.x, 9.x, 26.x  | `mysqldump`                  | Yes     |
-| MariaDB    | 5.x, 10.x, 11.x, 12.x          | `mariadb-dump` / `mysqldump` | Yes     |
+| MariaDB    | 10.2, 10.3, 10.4-10.11, 11.x, 12.x | `mariadb-dump`           | Yes     |
 | Shopware 6 | 6.x (on MySQL/MariaDB)         | `shopware-cli project dump`  | Yes     |
 | PostgreSQL | 12, 13, 14, 15, 16, 17, 18, 19 | `pg_dump` v16 / v18 / v19    | Yes     |
 | SQL Server | 2017, 2019, 2022, Azure SQL    | `sqlpackage` (`.dacpac`)     | Yes     |

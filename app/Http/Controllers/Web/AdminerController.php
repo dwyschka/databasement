@@ -41,7 +41,7 @@ class AdminerController extends Controller
     private function buildCredentials(DatabaseServer $server): array
     {
         $driver = match ($server->database_type) { // @phpstan-ignore match.unhandled (supportsAdminer() filters unsupported types)
-            DatabaseType::MYSQL, DatabaseType::SHOPWARE => 'server',
+            DatabaseType::MYSQL, DatabaseType::MARIADB, DatabaseType::SHOPWARE => 'server',
             DatabaseType::POSTGRESQL => 'pgsql',
             DatabaseType::SQLITE => 'sqlite',
         };

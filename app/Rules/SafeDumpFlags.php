@@ -36,16 +36,25 @@ readonly class SafeDumpFlags implements ValidationRule
      *
      * @var array<string, list<string>>
      */
+    /**
+     * `mariadb-dump` and `mysqldump` descend from the same tool and share
+     * these option names, so one list covers both database types. An option a
+     * given client does not know is simply never offered by it.
+     *
+     * @var list<string>
+     */
+    private const MYSQL_FAMILY_DENIED = [
+        '--result-file', '-r',   // the dump itself
+        '--tab', '-T',           // one .sql file per table, into a directory
+        '--dir', '-D',           // directory-format backup (MariaDB 11+)
+        '--log-error',           // warnings and errors
+        '--defaults-file', '--defaults-extra-file', '--defaults-group-suffix', // options, --result-file among them
+        '--plugin-dir',          // client-side plugins, loaded as code
+    ];
+
     private const DENIED = [
-        // mariadb-dump
-        DatabaseType::MYSQL->value => [
-            '--result-file', '-r',   // the dump itself
-            '--tab', '-T',           // one .sql file per table, into a directory
-            '--dir', '-D',           // directory-format backup (MariaDB 11+)
-            '--log-error',           // warnings and errors
-            '--defaults-file', '--defaults-extra-file', '--defaults-group-suffix', // options, --result-file among them
-            '--plugin-dir',          // client-side plugins, loaded as code
-        ],
+        DatabaseType::MYSQL->value => self::MYSQL_FAMILY_DENIED,
+        DatabaseType::MARIADB->value => self::MYSQL_FAMILY_DENIED,
         // shopware-cli project dump
         DatabaseType::SHOPWARE->value => [
             '--output',              // the dump itself
@@ -85,6 +94,7 @@ readonly class SafeDumpFlags implements ValidationRule
      */
     private const array ABBREVIATING = [
         DatabaseType::MYSQL,
+        DatabaseType::MARIADB,
         DatabaseType::POSTGRESQL,
     ];
 
@@ -191,8 +201,8 @@ readonly class SafeDumpFlags implements ValidationRule
      * client's full option table, so a value whose text happens to contain a
      * denied letter is refused as well.
      *
-     * The MySQL clients read `_` and `-` as the same character in a long name,
-     * so `--result_file` reaches the same code as `--result-file` (the dump
+     * The MySQL and MariaDB clients read `_` and `-` as the same character in
+     * a long name, so `--result_file` reaches the same code as `--result-file` (the dump
      * command relies on this itself, passing `--skip_ssl`). No other client
      * here does: pg_dump, mongodump and redis-cli all refuse the underscored
      * spelling outright.
@@ -212,7 +222,7 @@ readonly class SafeDumpFlags implements ValidationRule
         if (str_starts_with($token, '--')) {
             $name = strtolower(strstr($token, '=', true) ?: $token);
 
-            if ($type !== DatabaseType::MYSQL) {
+            if (! in_array($type, [DatabaseType::MYSQL, DatabaseType::MARIADB], true)) {
                 return [$name];
             }
 

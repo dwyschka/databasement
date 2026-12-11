@@ -54,7 +54,7 @@ class IntegrationTestHelpers
                 'username' => config('testing.databases.mariadb.username'),
                 'password' => config('testing.databases.mariadb.password'),
                 'database' => config('testing.databases.mariadb.database').$suffix,
-                'database_type' => 'mysql',
+                'database_type' => 'mariadb',
             ],
             'postgres' => [
                 'host' => config('testing.databases.postgres.host'),
@@ -110,13 +110,13 @@ class IntegrationTestHelpers
     }
 
     /**
-     * The DatabaseType behind an integration target. They are the same name
-     * everywhere but MariaDB, which the app stores as `mysql` and the suite
-     * keeps separate so both engines get exercised against their own server.
+     * The DatabaseType behind an integration target. Every target is named
+     * after its type, MariaDB included: it has its own container and its own
+     * client.
      */
     public static function databaseTypeOf(string $target): string
     {
-        return $target === 'mariadb' ? 'mysql' : $target;
+        return $target;
     }
 
     /**
@@ -515,7 +515,7 @@ class IntegrationTestHelpers
         $engine = self::databaseTypeOf($type);
         $pdo = DatabaseType::from($engine)->createPdo($server);
 
-        if ($engine === 'mysql') {
+        if (in_array($engine, ['mysql', 'mariadb'], true)) {
             $pdo->exec("DROP DATABASE IF EXISTS `{$databaseName}`");
         } elseif ($type === 'postgres') {
             $pdo->exec("SELECT pg_terminate_backend(pid) FROM pg_stat_activity WHERE datname = '{$databaseName}' AND pid <> pg_backend_pid()");
@@ -583,7 +583,7 @@ class IntegrationTestHelpers
         $engine = self::databaseTypeOf($type);
         $pdo = DatabaseType::from($engine)->createPdo($server);
 
-        if ($engine === 'mysql') {
+        if (in_array($engine, ['mysql', 'mariadb'], true)) {
             $pdo->exec("DROP DATABASE IF EXISTS `{$databaseName}`");
             $pdo->exec("CREATE DATABASE `{$databaseName}`");
         } elseif ($type === 'postgres') {
@@ -593,7 +593,7 @@ class IntegrationTestHelpers
         }
 
         $fixtureFile = match ($engine) {
-            'mysql' => __DIR__.'/../Integration/fixtures/mysql-init.sql',
+            'mysql', 'mariadb' => __DIR__.'/../Integration/fixtures/mysql-init.sql',
             'postgres' => __DIR__.'/../Integration/fixtures/postgres-init.sql',
             default => throw new InvalidArgumentException("loadTestData does not support database type: {$type}. Use createTestSqliteDatabase for SQLite."),
         };

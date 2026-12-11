@@ -181,8 +181,12 @@ class MysqlDatabase implements DatabaseInterface, RunsCustomQueries
      *
      * A server whose version could not be read keeps the MariaDB client, so a
      * failed probe changes nothing about how the backup runs.
+     *
+     * Protected so {@see MariadbDatabase} can pin the MariaDB client: a server
+     * registered as MariaDB is never dumped by Oracle's client, whatever its
+     * version says.
      */
-    private function usesMysqlClient(): bool
+    protected function usesMysqlClient(): bool
     {
         if (! $this->mysqlClientAvailable()) {
             return false;

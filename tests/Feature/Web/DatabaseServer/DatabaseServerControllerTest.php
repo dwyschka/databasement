@@ -530,7 +530,7 @@ describe('create', function () {
                 ->has('types', count(DatabaseType::cases()))
                 ->where('types.0', [
                     'value' => 'mysql',
-                    'label' => 'MySQL / MariaDB',
+                    'label' => 'MySQL',
                     'defaultPort' => 3306,
                     'defaults' => [],
                     'optionalCredentials' => false,
@@ -539,9 +539,10 @@ describe('create', function () {
                     'supportsExcludedTables' => true,
                     'supportsDumpFlags' => true,
                 ])
-                // mongodb, after Shopware shifted the indexes by one.
-                ->where('types.5.defaults', [['field' => 'auth_source', 'value' => 'admin']])
-                ->where('types.1.value', 'shopware')
+                // mongodb, after MariaDB and Shopware shifted the indexes.
+                ->where('types.6.defaults', [['field' => 'auth_source', 'value' => 'admin']])
+                ->where('types.1.value', 'mariadb')
+                ->where('types.2.value', 'shopware')
                 ->where('newBackup.backup_schedule_id', dailySchedule()->id)
                 ->where('volumes.0', fn ($volume) => $volume['label'] === 'Local Vol (local)' && $volume['local'] === true)
                 ->where('agents.0.label', 'Office Agent')
@@ -618,6 +619,36 @@ describe('create', function () {
         $this->actingAs(serverFormManager())
             ->post(route('database-servers.store'), $payload)
             ->assertRedirect(route('database-servers.index'));
+    });
+
+    test('the stored settings of every MySQL-family type survive a save', function (string $type) {
+        $this->actingAs(serverFormManager())
+            ->post(route('database-servers.store'), serverFormPayload([
+                'database_type' => $type,
+                'ssl_enabled' => true,
+                'phpmyadmin_enabled' => true,
+                'phpmyadmin_url' => 'https://phpmyadmin.example.com/',
+            ]))
+            ->assertSessionHasNoErrors();
+
+        $server = DatabaseServer::where('name', 'Prod MySQL')->firstOrFail();
+
+        expect($server->database_type->value)->toBe($type)
+            ->and($server->getExtraConfig('ssl_enabled'))->toBeTrue()
+            ->and($server->getExtraConfig('phpmyadmin_enabled'))->toBeTrue()
+            ->and($server->getExtraConfig('phpmyadmin_url'))->toBe('https://phpmyadmin.example.com/')
+            ->and($server->supportsPhpMyAdmin())->toBeTrue();
+    })->with(['mysql', 'mariadb', 'shopware']);
+
+    test('a phpMyAdmin URL is required once its switch is on', function () {
+        $this->actingAs(serverFormManager())
+            ->post(route('database-servers.store'), serverFormPayload([
+                'phpmyadmin_enabled' => true,
+                'phpmyadmin_url' => '',
+            ]))
+            ->assertSessionHasErrors('phpmyadmin_url');
+
+        expect(DatabaseServer::count())->toBe(0);
     });
 
     test('a server may be created without scheduled backups', function () {

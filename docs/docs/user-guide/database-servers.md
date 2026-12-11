@@ -13,7 +13,7 @@ Databasement uses standard CLI tools to perform backup and restore operations. T
 | Engine     | Supported Versions             | CLI Tool                     | Restore |
 |------------|--------------------------------|------------------------------|---------|
 | MySQL      | 5.5, 5.6, 5.7, 8.x, 9.x, 26.x  | `mysqldump`                  | Yes     |
-| MariaDB    | 5.x, 10.x, 11.x, 12.x          | `mariadb-dump` / `mysqldump` | Yes     |
+| MariaDB    | 10.2, 10.3, 10.4–10.11, 11.x, 12.x | `mariadb-dump`          | Yes     |
 | Shopware 6 | Shopware 6 shops on MySQL/MariaDB | `shopware-cli project dump` | Yes |
 | PostgreSQL | 12, 13, 14, 15, 16, 17, 18, 19 | `pg_dump` v16 / v18 / v19    | Yes     |
 | SQL Server | 2017, 2019, 2022, Azure SQL    | `sqlpackage` (`.dacpac`)     | Yes     |
@@ -24,7 +24,9 @@ Databasement uses standard CLI tools to perform backup and restore operations. T
 | Valkey     | 7.2+                           | `redis-cli --rdb`            | No      |
 
 :::info How this works
-- **MySQL / MariaDB**: Databasement ships both vendors' clients and picks one from the version the server reports. MariaDB servers from 10.2 on are dumped by `mariadb-dump`, the client that knows their own extensions. MySQL servers are dumped by Oracle's `mysqldump`, because the MariaDB client reads MySQL's YY.M version number (9.7 → 26.7) as a MariaDB one and asks for stored packages MySQL rejects. MariaDB servers below 10.2 also go to `mysqldump`: `mariadb-dump` reads a column from `information_schema` that only exists from 10.2 on, and no flag turns that off. Nothing needs configuring, and a server whose version cannot be read keeps `mariadb-dump`. Any extra dump flags you set on a server are passed to whichever client it uses, so they have to be flags that client accepts: `--column-statistics=0`, for instance, exists only in `mysqldump`.
+- **MySQL**: Dumped and restored with Oracle's clients (`mysqldump` / `mysql`), which is what the image ships beside the MariaDB ones. Register a MySQL server as **MySQL** — the MariaDB client reads MySQL's YY.M version number (9.7 → 26.7) as a MariaDB one and asks for stored packages MySQL rejects, so it is never used for this type.
+- **MariaDB**: A server registered as **MariaDB** is dumped and restored by `mariadb-dump` / `mariadb` only, the clients that know MariaDB's own extensions. `mariadb-dump` reads a column from `information_schema` that only exists from MariaDB 10.2 on, and no flag turns that off — an older MariaDB server has to be registered as **MySQL** instead. Extra dump flags you set on a server go to its own client, so they have to be flags that client accepts: `--column-statistics=0`, for instance, exists only in `mysqldump`.
+- **MySQL ↔ MariaDB restores**: The two types are kept apart on restore as well. A snapshot only restores into a server of the same type, because a dump of one engine can use syntax the other rejects. Registering a server under the wrong type shows up as a refused restore rather than a half-imported database.
 - **Shopware**: A Shopware server is a MySQL/MariaDB database whose dump is taken by [shopware-cli](https://github.com/shopware/shopware-cli) instead of the MySQL clients, so the snapshot is anonymized as it is written: personal data in the customer, address, newsletter and review tables, the columns extensions declare, and the secrets in `system_config`. The result is a plain `.sql` file, so restoring it stays an ordinary MySQL import — see [Shopware](#shopware) below.
 - **PostgreSQL**: Databasement ships the v16, v18 and v19 clients and runs whichever one matches the server: v16 for servers up to 16, v18 for 17 and 18, v19 for 19. A dump only replays into a server at least as new as the client that wrote it, so a single v18 client would produce snapshots that no server below 17 could restore, not even the one they came from. Each client dumps from any server back to 9.2. Versions below 12 have reached end-of-life and are not recommended.
 - **SQL Server**: Backups are extracted as `.dacpac` files (schema + table data) using Microsoft's `sqlpackage` CLI (`/Action:Extract`) and re-applied with `/Action:Publish`. Server-bound objects (logins, users, permissions, role memberships) are excluded so backups stay portable across instances and don't fail on Windows-auth principals like `[NT AUTHORITY\SYSTEM]`. Works against on-prem SQL Server 2017+ and Azure SQL Database. Connections use the `pdo_sqlsrv` PHP extension.
@@ -37,6 +39,8 @@ Databasement uses standard CLI tools to perform backup and restore operations. T
 ## Connection Requirements
 
 ### MySQL / MariaDB
+
+Both types use the same connection fields and the same grants. Pick the one that matches the server: **MySQL** for Oracle MySQL, **MariaDB** for MariaDB 10.2 and newer, **Shopware** for a shop.
 
 #### Creating the user
 

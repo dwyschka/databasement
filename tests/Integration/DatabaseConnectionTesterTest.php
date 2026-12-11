@@ -55,7 +55,6 @@ test('connection succeeds', function (string $databaseType) {
         array_column(DatabaseType::cases(), 'value'),
         fn (string $type): bool => $type !== DatabaseType::SHOPWARE->value,
     )),
-    'mariadb',
 ]);
 
 test('connection fails with invalid credentials', function (string $databaseType) {

@@ -605,3 +605,64 @@ test('execute refuses to restore a Shopware snapshot into PostgreSQL', function 
     expect(fn () => makeRestoreTask($mockProvider)->execute($config, new InMemoryBackupLogger))
         ->toThrow(App\Exceptions\Backup\RestoreException::class, 'Cannot restore shopware snapshot to postgres server');
 });
+
+test('execute refuses to restore a MySQL snapshot into a MariaDB server', function () {
+    // MySQL and MariaDB stay separate: a dump of one can use syntax the other
+    // rejects.
+    $mockProvider = Mockery::mock(DatabaseProvider::class);
+    $mockProvider->shouldReceive('makeFromConfig')->never();
+
+    $config = new RestoreConfig(
+        targetServer: new DatabaseConnectionConfig(
+            databaseType: DatabaseType::MARIADB,
+            serverName: 'Target Server',
+            host: 'localhost',
+            port: 3306,
+            username: 'root',
+            password: 'secret',
+        ),
+        snapshotVolume: buildSnapshotVolumeConfig(),
+        snapshotFilename: 'backup.sql.gz',
+        snapshotFileSize: 1024,
+        snapshotCompressionType: CompressionType::GZIP,
+        snapshotDatabaseType: DatabaseType::MYSQL,
+        snapshotDatabaseName: 'sourcedb',
+        schemaName: 'restored_db',
+        workingDirectory: $this->tempDir.'/restore-mysql-to-mariadb-'.uniqid(),
+    );
+    mkdir($config->workingDirectory, 0755, true);
+
+    expect(fn () => makeRestoreTask($mockProvider)->execute($config, new InMemoryBackupLogger))
+        ->toThrow(App\Exceptions\Backup\RestoreException::class, 'Cannot restore mysql snapshot to mariadb server');
+});
+
+test('a Shopware snapshot restores into a MariaDB server', function () {
+    $mockProvider = buildMockRestoreProvider();
+    setupDownloadMock();
+
+    $config = new RestoreConfig(
+        targetServer: new DatabaseConnectionConfig(
+            databaseType: DatabaseType::MARIADB,
+            serverName: 'Target Server',
+            host: 'localhost',
+            port: 3306,
+            username: 'root',
+            password: 'secret',
+        ),
+        snapshotVolume: buildSnapshotVolumeConfig(),
+        snapshotFilename: 'backup.sql.gz',
+        snapshotFileSize: 1024,
+        snapshotCompressionType: CompressionType::GZIP,
+        snapshotDatabaseType: DatabaseType::SHOPWARE,
+        snapshotDatabaseName: 'shopware',
+        schemaName: 'restored_db',
+        workingDirectory: $this->tempDir.'/restore-shopware-mariadb-'.uniqid(),
+    );
+    mkdir($config->workingDirectory, 0755, true);
+
+    $logger = new InMemoryBackupLogger;
+    makeRestoreTask($mockProvider)->execute($config, $logger);
+
+    expect(collect($logger->getLogs())->where('level', 'success')->pluck('message')->all())
+        ->toContain('Restore completed successfully');
+});

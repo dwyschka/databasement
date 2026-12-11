@@ -19,7 +19,7 @@ abstract class ConnectionRules
     public static function for(?DatabaseType $type): self
     {
         return match ($type) {
-            DatabaseType::MYSQL, DatabaseType::SHOPWARE => new MysqlConnectionRules,
+            DatabaseType::MYSQL, DatabaseType::MARIADB, DatabaseType::SHOPWARE => new MysqlConnectionRules,
             DatabaseType::POSTGRESQL => new PostgresConnectionRules,
             DatabaseType::SQLITE => new SqliteConnectionRules,
             DatabaseType::REDIS => new RedisConnectionRules,

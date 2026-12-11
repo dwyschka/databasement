@@ -39,7 +39,7 @@ class DatabaseServerResource extends WebResource
             'username' => $this->username ?: null,
             'hasPassword' => filled($this->resource->getRawOriginal('password')),
             'databaseFiles' => $type === DatabaseType::SQLITE ? $this->resolveDatabaseNames() : [],
-            'ssl' => in_array($type, [DatabaseType::MYSQL, DatabaseType::POSTGRESQL, DatabaseType::REDIS], true)
+            'ssl' => in_array($type, [DatabaseType::MYSQL, DatabaseType::MARIADB, DatabaseType::SHOPWARE, DatabaseType::POSTGRESQL, DatabaseType::REDIS], true)
                 ? (bool) $this->getExtraConfig('ssl_enabled', false)
                 : null,
             'authSource' => is_string($authSource) && $authSource !== '' ? $authSource : null,

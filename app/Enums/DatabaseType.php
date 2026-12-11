@@ -12,6 +12,7 @@ enum DatabaseType: string
     use HasSelectOptions;
 
     case MYSQL = 'mysql';
+    case MARIADB = 'mariadb';
     case SHOPWARE = 'shopware';
     case POSTGRESQL = 'postgres';
     case SQLITE = 'sqlite';
@@ -23,7 +24,8 @@ enum DatabaseType: string
     public function label(): string
     {
         return match ($this) {
-            self::MYSQL => 'MySQL / MariaDB',
+            self::MYSQL => 'MySQL',
+            self::MARIADB => 'MariaDB',
             self::SHOPWARE => 'Shopware',
             self::POSTGRESQL => 'PostgreSQL',
             self::SQLITE => 'SQLite',
@@ -69,7 +71,7 @@ enum DatabaseType: string
     public function supportsExcludedTables(): bool
     {
         return match ($this) {
-            self::MYSQL, self::POSTGRESQL => true,
+            self::MYSQL, self::MARIADB, self::POSTGRESQL => true,
             default => false,
         };
     }
@@ -93,23 +95,29 @@ enum DatabaseType: string
     public function isMysqlFamily(): bool
     {
         return match ($this) {
-            self::MYSQL, self::SHOPWARE => true,
+            self::MYSQL, self::MARIADB, self::SHOPWARE => true,
             default => false,
         };
     }
 
     /**
-     * The types a snapshot of this type can be restored into, oldest engine
-     * first. A Shopware dump is a plain SQL dump of a MySQL/MariaDB database,
-     * so it restores like any other one; a MySQL snapshot can equally be
-     * written into a server registered as Shopware.
+     * The types a snapshot of this type can be restored into.
+     *
+     * MySQL and MariaDB are kept apart: their dumps are both plain SQL, but a
+     * dump taken from one engine can use syntax the other rejects, so a
+     * snapshot only goes back into its own type. Shopware is the exception in
+     * both directions — its dump is written by shopware-cli in the plain
+     * MySQL format, so it restores into either engine, and a snapshot of
+     * either engine restores into a server registered as Shopware.
      *
      * @return list<self>
      */
     public function restoreTargets(): array
     {
         return match ($this) {
-            self::MYSQL, self::SHOPWARE => [self::MYSQL, self::SHOPWARE],
+            self::MYSQL => [self::MYSQL, self::SHOPWARE],
+            self::MARIADB => [self::MARIADB, self::SHOPWARE],
+            self::SHOPWARE => [self::SHOPWARE, self::MYSQL, self::MARIADB],
             default => [$this],
         };
     }
@@ -131,7 +139,7 @@ enum DatabaseType: string
     public function defaultPort(): int
     {
         return match ($this) {
-            self::MYSQL, self::SHOPWARE => 3306,
+            self::MYSQL, self::MARIADB, self::SHOPWARE => 3306,
             self::POSTGRESQL => 5432,
             self::SQLITE => 0,
             self::REDIS => 6379,
@@ -163,7 +171,7 @@ enum DatabaseType: string
         }
 
         return match ($this) {
-            self::MYSQL, self::SHOPWARE => $database
+            self::MYSQL, self::MARIADB, self::SHOPWARE => $database
                 ? sprintf('mysql:host=%s;port=%d;dbname=%s', $host, $port, $database)
                 : sprintf('mysql:host=%s;port=%d', $host, $port),
             self::POSTGRESQL => sprintf(

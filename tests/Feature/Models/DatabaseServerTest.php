@@ -212,3 +212,14 @@ test('buildPhpMyAdminUrl is null when the server did not opt in', function () {
 
     expect($server->buildPhpMyAdminUrl())->toBeNull();
 });
+
+test('MariaDB is browseable and can link out to phpMyAdmin', function () {
+    $server = DatabaseServer::factory()->create([
+        'database_type' => 'mariadb',
+        'extra_config' => ['phpmyadmin_enabled' => true, 'phpmyadmin_url' => 'https://phpmyadmin.example.com/'],
+    ]);
+
+    expect($server->supportsAdminer())->toBeTrue()
+        ->and($server->supportsPhpMyAdmin())->toBeTrue()
+        ->and($server->buildPhpMyAdminUrl())->toContain('server=');
+});

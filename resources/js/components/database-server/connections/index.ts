@@ -23,6 +23,8 @@ function SqliteConnection() {
  */
 export const CONNECTIONS: Record<DatabaseTypeValue, ComponentType<ConnectionProps>> = {
     mysql: MysqlConnection,
+    // MariaDB is the same client family; the backend picks mariadb-dump for it.
+    mariadb: MysqlConnection,
     shopware: MysqlConnection,
     postgres: PostgresConnection,
     sqlite: SqliteConnection,

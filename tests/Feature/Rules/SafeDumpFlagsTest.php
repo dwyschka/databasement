@@ -48,6 +48,10 @@ test('SafeDumpFlags accepts or rejects dump flags', function (DatabaseType $type
     'mongo output directory' => [DatabaseType::MONGODB, '--out=/app/public', false],
     'redis lua script' => [DatabaseType::REDIS, '--eval /tmp/x.lua', false],
     'sqlpackage target file' => [DatabaseType::MSSQL, '/tf:/app/public/shell.php', false],
+    'mariadb-dump output file' => [DatabaseType::MARIADB, '--result-file=/app/public/shell.php', false],
+    'mariadb-dump abbreviation' => [DatabaseType::MARIADB, '--result-f=/app/public/shell.php', false],
+    'mariadb-dump underscored alias' => [DatabaseType::MARIADB, '--result_file=/app/public/shell.php', false],
+    'mariadb-dump option that stays in the dump' => [DatabaseType::MARIADB, '--single-transaction --skip_ssl', true],
     'shopware-cli output file' => [DatabaseType::SHOPWARE, '--output=/app/public/shell.php', false],
     'shopware-cli CA file' => [DatabaseType::SHOPWARE, '--ssl-ca=/etc/passwd', false],
 

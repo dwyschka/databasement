@@ -156,7 +156,7 @@ class DatabaseServer extends Model
      */
     public function supportsAdminer(): bool
     {
-        return in_array($this->database_type, [DatabaseType::MYSQL, DatabaseType::SHOPWARE, DatabaseType::POSTGRESQL, DatabaseType::SQLITE])
+        return in_array($this->database_type, [DatabaseType::MYSQL, DatabaseType::MARIADB, DatabaseType::SHOPWARE, DatabaseType::POSTGRESQL, DatabaseType::SQLITE])
             && $this->ssh_config_id === null
             && $this->agent_id === null;
     }
@@ -172,7 +172,7 @@ class DatabaseServer extends Model
      */
     public function supportsPhpMyAdmin(): bool
     {
-        return in_array($this->database_type, [DatabaseType::MYSQL, DatabaseType::SHOPWARE], true)
+        return in_array($this->database_type, [DatabaseType::MYSQL, DatabaseType::MARIADB, DatabaseType::SHOPWARE], true)
             && (bool) $this->getExtraConfig('phpmyadmin_enabled', false)
             && is_string($url = $this->getExtraConfig('phpmyadmin_url')) && trim($url) !== '';
     }
@@ -369,7 +369,7 @@ class DatabaseServer extends Model
      */
     public function isAppDatabase(string $schemaName): bool
     {
-        $appDatabaseTypes = [DatabaseType::MYSQL, DatabaseType::POSTGRESQL];
+        $appDatabaseTypes = [DatabaseType::MYSQL, DatabaseType::MARIADB, DatabaseType::POSTGRESQL];
 
         if (! in_array($this->database_type, $appDatabaseTypes)) {
             return false;
@@ -380,7 +380,7 @@ class DatabaseServer extends Model
 
         $driverToType = [
             'mysql' => DatabaseType::MYSQL,
-            'mariadb' => DatabaseType::MYSQL,
+            'mariadb' => DatabaseType::MARIADB,
             'pgsql' => DatabaseType::POSTGRESQL,
         ];
 

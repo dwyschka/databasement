@@ -1,4 +1,5 @@
 import firebirdSvg from '../../svg/devicons/firebird.svg?raw';
+import mariadbSvg from '../../svg/devicons/mariadb.svg?raw';
 import mongodbSvg from '../../svg/devicons/mongodb.svg?raw';
 import mssqlSvg from '../../svg/devicons/microsoftsqlserver.svg?raw';
 import mysqlSvg from '../../svg/devicons/mysql.svg?raw';
@@ -10,11 +11,12 @@ import type { IconComponent } from '@/components/ui/icon';
 import { svgIcon } from '@/components/ui/svg-icon';
 import { cn } from '@/lib/cn';
 
-export type DatabaseTypeValue = 'mysql' | 'shopware' | 'postgres' | 'sqlite' | 'redis' | 'mongodb' | 'mssql' | 'firebird';
+export type DatabaseTypeValue = 'mysql' | 'mariadb' | 'shopware' | 'postgres' | 'sqlite' | 'redis' | 'mongodb' | 'mssql' | 'firebird';
 
 /** The logo of each type as an icon component (`icon={DATABASE_TYPE_ICONS[type]}`). */
 export const DATABASE_TYPE_ICONS: Record<DatabaseTypeValue, IconComponent> = {
     mysql: svgIcon(mysqlSvg),
+    mariadb: svgIcon(mariadbSvg),
     shopware: svgIcon(shopwareSvg),
     postgres: svgIcon(postgresqlSvg),
     sqlite: svgIcon(sqliteSvg),

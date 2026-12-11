@@ -55,7 +55,7 @@ interface RestoreDestinationProps {
  * ({@see \\App\\Services\\Backup\\Databases\\RunsCustomQueries}).
  */
 function supportsPostRestoreQueries(type: DatabaseTypeValue): boolean {
-    return type === 'mysql' || type === 'shopware' || type === 'postgres' || type === 'mssql';
+    return type === 'mysql' || type === 'mariadb' || type === 'shopware' || type === 'postgres' || type === 'mssql';
 }
 
 /**
@@ -117,7 +117,7 @@ export function RestoreDestination({
                         />
                     )}
 
-                    {(targetType === 'mysql' || targetType === 'shopware' || isPostgres) && (
+                    {(targetType === 'mysql' || targetType === 'mariadb' || targetType === 'shopware' || isPostgres) && (
                         <Checkbox
                             label={__('Drop and recreate database before restore')}
                             hint={__(

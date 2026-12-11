@@ -6,6 +6,7 @@ use App\Models\DatabaseServerSshConfig;
 use App\Services\Backup\Databases\DatabaseInterface;
 use App\Services\Backup\Databases\DatabaseProvider;
 use App\Services\Backup\Databases\FirebirdDatabase;
+use App\Services\Backup\Databases\MariadbDatabase;
 use App\Services\Backup\Databases\MongodbDatabase;
 use App\Services\Backup\Databases\MysqlDatabase;
 use App\Services\Backup\Databases\PostgresqlDatabase;
@@ -21,6 +22,7 @@ test('make returns correct handler for database type', function (DatabaseType $t
     expect($factory->make($type))->toBeInstanceOf($expectedClass);
 })->with([
     'mysql' => [DatabaseType::MYSQL, MysqlDatabase::class],
+    'mariadb' => [DatabaseType::MARIADB, MariadbDatabase::class],
     'shopware' => [DatabaseType::SHOPWARE, ShopwareDatabase::class],
     'postgresql' => [DatabaseType::POSTGRESQL, PostgresqlDatabase::class],
     'sqlite' => [DatabaseType::SQLITE, SqliteDatabase::class],
