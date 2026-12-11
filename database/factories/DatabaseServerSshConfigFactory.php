@@ -35,7 +35,8 @@ class DatabaseServerSshConfigFactory extends Factory
     public function withKeyAuth(): static
     {
         // Use a placeholder string to avoid triggering secret scanners
-        $sampleKey = 'FAKE_SSH_PRIVATE_KEY_FOR_TESTS_ONLY';
+        // Armored, because a stored key has to be one ssh could load.
+        $sampleKey = "-----BEGIN OPENSSH PRIVATE KEY-----\nFAKE_SSH_PRIVATE_KEY_FOR_TESTS_ONLY\n-----END OPENSSH PRIVATE KEY-----";
 
         return $this->state(fn () => [
             'auth_type' => 'key',

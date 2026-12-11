@@ -754,7 +754,7 @@ describe('create', function () {
         expect(DatabaseServer::firstOrFail()->sshConfig->only(array_keys($expected)))->toBe($expected);
     })->with([
         'password' => [[], ['host' => 'bastion.example.com', 'username' => 'tunnel_user', 'auth_type' => 'password', 'password' => 'ssh_secret', 'compression' => false]],
-        'key' => [['ssh_auth_type' => 'key', 'ssh_port' => '2222', 'ssh_private_key' => 'PRIVATE', 'ssh_key_passphrase' => 'pass'], ['port' => 2222, 'auth_type' => 'key', 'private_key' => 'PRIVATE', 'key_passphrase' => 'pass']],
+        'key' => [['ssh_auth_type' => 'key', 'ssh_port' => '2222', 'ssh_private_key' => SSH_PRIVATE_KEY, 'ssh_key_passphrase' => 'pass'], ['port' => 2222, 'auth_type' => 'key', 'private_key' => SSH_PRIVATE_KEY, 'key_passphrase' => 'pass']],
         'compression' => [['ssh_compression' => true], ['compression' => true]],
     ]);
 

@@ -5,6 +5,7 @@ namespace App\Http\Requests\Web\DatabaseServer\Concerns;
 use App\Enums\DatabaseType;
 use App\Exceptions\Backup\EncryptionException;
 use App\Models\DatabaseServer;
+use App\Rules\OpenSshPrivateKey;
 use Illuminate\Validation\Rule;
 
 /**
@@ -63,7 +64,7 @@ trait ReadsUnsavedConnection
             'ssh_auth_type' => ['nullable', 'in:password,key'],
             'ssh_compression' => ['boolean'],
             'ssh_password' => ['nullable', 'string'],
-            'ssh_private_key' => ['nullable', 'string'],
+            'ssh_private_key' => ['nullable', 'string', new OpenSshPrivateKey],
             'ssh_key_passphrase' => ['nullable', 'string'],
             'database_paths' => ['array'],
             'database_paths.*' => ['nullable', 'string'],

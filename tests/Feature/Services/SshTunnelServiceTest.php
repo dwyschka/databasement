@@ -464,3 +464,65 @@ test('isAvailable tells a free port from a taken one', function () {
     expect($service->isAvailable(0))->toBeTrue()
         ->and($service->isListening(0))->toBeFalse();
 });
+
+test('the key file ssh gets has Unix line endings', function () {
+    $sshConfig = new DatabaseServerSshConfig;
+    $sshConfig->host = 'bastion.example.com';
+    $sshConfig->port = 22;
+    $sshConfig->username = 'tunnel_user';
+    $sshConfig->auth_type = 'key';
+    // A key pasted from a Windows editor, which ssh refuses with `error in libcrypto`.
+    $sshConfig->private_key = "-----BEGIN OPENSSH PRIVATE KEY-----\r\nAAAA\r\n-----END OPENSSH PRIVATE KEY-----\r\n";
+    $sshConfig->key_passphrase = null;
+
+    $server = new DatabaseServer;
+    $server->host = 'database.internal';
+    $server->port = 3306;
+    $server->database_type = 'mysql';
+    $server->ssh_config_id = 'temp';
+    $server->setRelation('sshConfig', $sshConfig);
+
+    $mockProcess = Mockery::mock(\Symfony\Component\Process\Process::class);
+    $mockProcess->shouldReceive('setTimeout')->once()->with(null);
+    $mockProcess->shouldReceive('start')->once();
+    $mockProcess->shouldReceive('isRunning')->andReturn(true);
+    $mockProcess->shouldReceive('stop')->andReturn(0);
+
+    $written = null;
+
+    $service = Mockery::mock(SshTunnelService::class)->makePartial();
+    $service->shouldAllowMockingProtectedMethods();
+    $service->shouldReceive('allocateLocalPort')->once()->andReturn(54321);
+    $service->shouldReceive('createTunnelProcess')
+        ->once()
+        ->andReturnUsing(function (string $command) use ($mockProcess, &$written) {
+            preg_match("/-i '([^']+)'/", $command, $matches);
+            $written = file_get_contents($matches[1]);
+
+            return $mockProcess;
+        });
+    $service->shouldReceive('waitForTunnel')->once()->andReturn(true);
+
+    $service->establish($server);
+    $service->close();
+
+    expect($written)->toBe("-----BEGIN OPENSSH PRIVATE KEY-----\nAAAA\n-----END OPENSSH PRIVATE KEY-----\n");
+});
+
+test('a key ssh could not read says what to do about it', function () {
+    $sshConfig = new DatabaseServerSshConfig;
+    $sshConfig->host = 'nonexistent.invalid.host.example';
+    $sshConfig->port = 22;
+    $sshConfig->username = 'test';
+    $sshConfig->auth_type = 'key';
+    // Line endings ssh cannot read, so libcrypto is what fails.
+    $sshConfig->private_key = "-----BEGIN OPENSSH PRIVATE KEY-----\r\nAAAA\r\n-----END OPENSSH PRIVATE KEY-----";
+    $sshConfig->key_passphrase = null;
+
+    // The key is repaired on the way to disk, so this connects no further than
+    // name resolution; what matters is that no libcrypto complaint comes back.
+    $result = app(SshTunnelService::class)->testConnection($sshConfig);
+
+    expect($result['success'])->toBeFalse()
+        ->and($result['message'])->not->toContain('error in libcrypto');
+});

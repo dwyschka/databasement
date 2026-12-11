@@ -3,6 +3,7 @@
 namespace App\Http\Requests\Api\V1;
 
 use App\Models\DatabaseServerSshConfig;
+use App\Rules\OpenSshPrivateKey;
 use Illuminate\Contracts\Validation\ValidationRule;
 use Illuminate\Foundation\Http\FormRequest;
 use Illuminate\Validation\Rule;
@@ -27,7 +28,7 @@ class SaveDatabaseServerSshConfigRequest extends FormRequest
             'auth_type' => ['required', 'string', Rule::in(['password', 'key'])],
             'compression' => 'boolean',
             'password' => 'nullable|string',
-            'private_key' => 'nullable|string',
+            'private_key' => ['nullable', 'string', new OpenSshPrivateKey],
             'key_passphrase' => 'nullable|string',
             'generate_key' => 'boolean',
         ];
@@ -43,7 +44,7 @@ class SaveDatabaseServerSshConfigRequest extends FormRequest
         }
 
         if ($this->input('auth_type') === 'key' && ! $this->boolean('generate_key')) {
-            $rules['private_key'] = 'required|string';
+            $rules['private_key'] = ['required', 'string', new OpenSshPrivateKey];
         }
 
         return $rules;

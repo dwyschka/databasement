@@ -149,7 +149,7 @@ export function SshCredentials({ data, errors, update, credentialsOptional, publ
                     <Textarea
                         label={publicKey !== '' ? __('Generated private key (will be saved encrypted)') : __('Or paste an existing private key')}
                         placeholder={credentialsOptional ? __('Leave blank to keep current') : __('Paste your private key here...')}
-                        hint={__('OpenSSH format (begins with -----BEGIN OPENSSH PRIVATE KEY-----)')}
+                        hint={__('OpenSSH or PEM format, pasted whole from its BEGIN line to its END line. A PuTTY .ppk has to be converted first.')}
                         rows={3}
                         textareaClassName="font-mono text-xs"
                         required={!credentialsOptional}

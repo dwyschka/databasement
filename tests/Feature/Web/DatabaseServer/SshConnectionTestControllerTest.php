@@ -51,11 +51,11 @@ test('a saved configuration is tested with its stored secrets, but a replacement
         ->andReturn(['success' => true, 'message' => 'ok']);
     $tunnel->shouldReceive('testConnection')
         ->once()
-        ->withArgs(fn (DatabaseServerSshConfig $tested) => $tested->private_key === 'NEW_KEY' && blank($tested->key_passphrase))
+        ->withArgs(fn (DatabaseServerSshConfig $tested) => $tested->private_key === SSH_PRIVATE_KEY && blank($tested->key_passphrase))
         ->andReturn(['success' => true, 'message' => 'ok']);
 
     $this->actingAs(sshTester())->postJson(route('ssh-connection-tests.store'), $fields)->assertJsonPath('success', true);
-    $this->postJson(route('ssh-connection-tests.store'), [...$fields, 'ssh_private_key' => 'NEW_KEY'])->assertJsonPath('success', true);
+    $this->postJson(route('ssh-connection-tests.store'), [...$fields, 'ssh_private_key' => SSH_PRIVATE_KEY])->assertJsonPath('success', true);
 });
 
 test('without manage-database-servers, testing SSH is forbidden', function () {

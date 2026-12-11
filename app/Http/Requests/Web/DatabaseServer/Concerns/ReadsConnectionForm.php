@@ -5,6 +5,7 @@ namespace App\Http\Requests\Web\DatabaseServer\Concerns;
 use App\Enums\DatabaseType;
 use App\Models\DatabaseServer;
 use App\Models\DatabaseServerSshConfig;
+use App\Rules\OpenSshPrivateKey;
 use App\Rules\SafeHost;
 use App\Rules\SafeUsername;
 use App\Support\DatabaseConnection\ConnectionInput;
@@ -77,12 +78,12 @@ trait ReadsConnectionForm
         $credentialsOptional = $stored !== null
             && $stored->auth_type === $authType
             && filled($authType === 'password' ? $stored->password : $stored->private_key);
-        $credentialRule = $credentialsOptional ? 'nullable|string' : 'required|string';
+        $credentialRule = $credentialsOptional ? ['nullable', 'string'] : ['required', 'string'];
 
         if ($authType === 'password') {
             $rules['ssh_password'] = $credentialRule;
         } else {
-            $rules['ssh_private_key'] = $credentialRule;
+            $rules['ssh_private_key'] = [...$credentialRule, new OpenSshPrivateKey];
             $rules['ssh_key_passphrase'] = 'nullable|string';
         }
 

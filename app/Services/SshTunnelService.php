@@ -6,6 +6,7 @@ use App\Exceptions\SshTunnelException;
 use App\Models\DatabaseServer;
 use App\Models\DatabaseServerSshConfig;
 use App\Support\Formatters;
+use App\Support\SshPrivateKey;
 use Symfony\Component\Process\Process;
 
 class SshTunnelService
@@ -509,7 +510,9 @@ class SshTunnelService
             throw new SshTunnelException('Failed to create temporary file for SSH key');
         }
 
-        if (file_put_contents($tempFile, $key) === false) {
+        // Windows line endings, a trailing blank line or a missing final
+        // newline all make ssh refuse the key with `error in libcrypto`.
+        if (file_put_contents($tempFile, SshPrivateKey::normalize($key)) === false) {
             @unlink($tempFile);
             throw new SshTunnelException('Failed to write SSH key to temporary file');
         }
@@ -641,8 +644,15 @@ class SshTunnelService
     {
         $lines = explode("\n", trim($error));
         $filtered = array_filter($lines, fn (string $line) => $line !== '' && ! str_starts_with($line, 'Warning:'));
+        $message = implode(' ', array_map('trim', $filtered));
 
-        return implode(' ', array_map('trim', $filtered));
+        // libcrypto says only that it cannot read the key, which leaves the
+        // user guessing between a PuTTY key, a certificate and line endings.
+        if (str_contains($message, 'error in libcrypto')) {
+            $message .= ' The private key could not be read: paste it in OpenSSH or PEM format (a PuTTY .ppk has to be converted first), with Unix line endings.';
+        }
+
+        return $message;
     }
 
     /**

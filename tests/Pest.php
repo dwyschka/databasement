@@ -135,6 +135,12 @@ function dailySchedule(): \App\Models\BackupSchedule
     );
 }
 
+/**
+ * A private key fixture in the armored form ssh reads, which is what the SSH
+ * form and its API now require.
+ */
+const SSH_PRIVATE_KEY = "-----BEGIN OPENSSH PRIVATE KEY-----\nFAKE_KEY_FOR_TESTS_ONLY\n-----END OPENSSH PRIVATE KEY-----";
+
 function weeklySchedule(): \App\Models\BackupSchedule
 {
     return \App\Models\BackupSchedule::firstOrCreate(

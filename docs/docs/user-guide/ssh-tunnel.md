@@ -34,6 +34,10 @@ Once you've saved an SSH config, the form offers **Use existing** (pick a saved 
 
 With **Auth Type** set to **Private Key**, the form can **Generate a new Ed25519 keypair** for you. Copy the displayed public key into `~/.ssh/authorized_keys` on the SSH server before saving — it's shown only once and the public key isn't stored.
 
+### Pasting an existing private key
+
+Paste the key itself — the whole block from `-----BEGIN OPENSSH PRIVATE KEY-----` to its `-----END …-----` line — in OpenSSH or PEM format. Line endings are put in order on save, so a key copied out of a Windows editor works; a PuTTY `.ppk` does not, and is refused with a message rather than failing inside the tunnel. Convert one with `puttygen key.ppk -O private-openssh -o id_ed25519` (or **Conversions → Export OpenSSH key**).
+
 ### Creating an SSH configuration via the API
 
 SSH configurations are also a REST resource, so a whole tunnel-backed server can be provisioned without touching the UI. `POST /api/v1/database-server-ssh-configs` returns the new config's `id`, ready to pass as `ssh_config_id` when creating the database server:
