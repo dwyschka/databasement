@@ -73,7 +73,9 @@ class DatabaseServerFormOptions
     public static function webhooks(): array
     {
         return Webhook::query()->where('enabled', true)->orderBy('name')->get()
-            ->filter(fn (Webhook $webhook) => $webhook->handles(\App\Enums\WebhookEvent::BackupSuccess) || $webhook->handles(\App\Enums\WebhookEvent::BackupFailed))
+            ->filter(fn (Webhook $webhook) => $webhook->handles(\App\Enums\WebhookEvent::BackupStarted)
+                || $webhook->handles(\App\Enums\WebhookEvent::BackupSuccess)
+                || $webhook->handles(\App\Enums\WebhookEvent::BackupFailed))
             ->map(fn (Webhook $webhook) => ['value' => $webhook->id, 'label' => $webhook->name])
             ->values()
             ->all();

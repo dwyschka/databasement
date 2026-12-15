@@ -40,7 +40,9 @@ class ScheduledRestoreFormOptions
                 ->where('enabled', true)
                 ->orderBy('name')
                 ->get()
-                ->filter(fn (Webhook $webhook) => $webhook->handles(WebhookEvent::RestoreSuccess) || $webhook->handles(WebhookEvent::RestoreFailed))
+                ->filter(fn (Webhook $webhook) => $webhook->handles(WebhookEvent::RestoreStarted)
+                    || $webhook->handles(WebhookEvent::RestoreSuccess)
+                    || $webhook->handles(WebhookEvent::RestoreFailed))
                 ->map(fn (Webhook $webhook) => ['value' => $webhook->id, 'label' => $webhook->name])
                 ->values()
                 ->all(),

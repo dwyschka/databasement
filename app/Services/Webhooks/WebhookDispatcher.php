@@ -20,6 +20,15 @@ use Throwable;
  */
 class WebhookDispatcher
 {
+    public function backupStarted(Snapshot $snapshot): void
+    {
+        $this->safely(fn () => $this->dispatch(
+            WebhookEvent::BackupStarted,
+            $this->forBackup($snapshot),
+            WebhookPayload::backup($snapshot),
+        ));
+    }
+
     public function backupSucceeded(Snapshot $snapshot): void
     {
         $this->safely(fn () => $this->dispatch(
@@ -35,6 +44,15 @@ class WebhookDispatcher
             WebhookEvent::BackupFailed,
             $this->forBackup($snapshot),
             WebhookPayload::backup($snapshot),
+        ));
+    }
+
+    public function restoreStarted(Restore $restore): void
+    {
+        $this->safely(fn () => $this->dispatch(
+            WebhookEvent::RestoreStarted,
+            $this->forRestore($restore),
+            WebhookPayload::restore($restore),
         ));
     }
 

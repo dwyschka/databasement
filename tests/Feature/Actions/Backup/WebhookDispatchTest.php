@@ -94,3 +94,38 @@ function restoreForScheduled(\App\Models\ScheduledRestore $scheduledRestore): Re
         'scheduled_restore_id' => $scheduledRestore->id,
     ]);
 }
+
+test('starting a backup queues its webhooks once the run is handed off', function () {
+    Queue::fake();
+
+    $webhook = Webhook::factory()->events([WebhookEvent::BackupStarted])->create();
+    $server = createDatabaseServer(['database_names' => ['app']]);
+    $server->backups->first()->webhooks()->attach($webhook->id);
+
+    $snapshot = pendingSnapshot($server);
+    \App\Actions\Backup\DispatchBackupAction::run($snapshot);
+
+    Queue::assertPushed(SendWebhookJob::class, fn (SendWebhookJob $job) => $job->webhookId === $webhook->id
+        && $job->event === WebhookEvent::BackupStarted->value
+        && $job->payload['snapshot']['id'] === $snapshot->id);
+});
+
+test('starting a restore queues the webhooks of the restore and of its schedule', function () {
+    Queue::fake();
+
+    $onRestore = Webhook::factory()->events([WebhookEvent::RestoreStarted])->create();
+    $onSchedule = Webhook::factory()->events([WebhookEvent::RestoreStarted])->create();
+
+    $scheduledRestore = createScheduledRestore();
+    $scheduledRestore->webhooks()->attach($onSchedule->id);
+
+    $restore = restoreForScheduled($scheduledRestore);
+    $restore->webhooks()->attach($onRestore->id);
+    $restore->job->update(['status' => \App\Enums\BackupJobStatus::Pending]);
+
+    \App\Actions\Restore\DispatchRestoreAction::run($restore);
+
+    Queue::assertPushed(SendWebhookJob::class, 2);
+    Queue::assertPushed(SendWebhookJob::class, fn (SendWebhookJob $job) => $job->event === WebhookEvent::RestoreStarted->value
+        && in_array($job->webhookId, [$onRestore->id, $onSchedule->id], true));
+});

@@ -7,6 +7,7 @@ use App\Jobs\ProcessRestoreJob;
 use App\Models\AgentJob;
 use App\Models\Restore;
 use App\Services\Agent\AgentJobPayloadBuilder;
+use App\Services\Webhooks\WebhookDispatcher;
 use Lorisleiva\Actions\Concerns\AsFake;
 use Lorisleiva\Actions\Concerns\AsObject;
 use RuntimeException;
@@ -17,6 +18,7 @@ class DispatchRestoreAction
 
     public function __construct(
         private AgentJobPayloadBuilder $payloadBuilder,
+        private WebhookDispatcher $webhooks,
     ) {}
 
     /**
@@ -29,6 +31,8 @@ class DispatchRestoreAction
 
         if ($targetServer->agent_id === null) {
             ProcessRestoreJob::dispatch($restore->id);
+
+            $this->webhooks->restoreStarted($restore);
 
             return;
         }
@@ -48,5 +52,7 @@ class DispatchRestoreAction
         AgentJob::enqueue(AgentJobType::Restore, $targetServer->id, $payload, [
             'restore_id' => $restore->id,
         ]);
+
+        $this->webhooks->restoreStarted($restore);
     }
 }

@@ -7,6 +7,7 @@ use App\Jobs\ProcessBackupJob;
 use App\Models\AgentJob;
 use App\Models\Snapshot;
 use App\Services\Agent\AgentJobPayloadBuilder;
+use App\Services\Webhooks\WebhookDispatcher;
 use Lorisleiva\Actions\Concerns\AsFake;
 use Lorisleiva\Actions\Concerns\AsObject;
 
@@ -16,6 +17,7 @@ class DispatchBackupAction
 
     public function __construct(
         private AgentJobPayloadBuilder $payloadBuilder,
+        private WebhookDispatcher $webhooks,
     ) {}
 
     /**
@@ -28,12 +30,12 @@ class DispatchBackupAction
 
         if ($server->agent_id === null) {
             ProcessBackupJob::dispatch($snapshot->id);
-
-            return;
+        } else {
+            AgentJob::enqueue(AgentJobType::Backup, $server->id, $this->payloadBuilder->buildBackup($snapshot), [
+                'snapshot_id' => $snapshot->id,
+            ]);
         }
 
-        AgentJob::enqueue(AgentJobType::Backup, $server->id, $this->payloadBuilder->buildBackup($snapshot), [
-            'snapshot_id' => $snapshot->id,
-        ]);
+        $this->webhooks->backupStarted($snapshot);
     }
 }
