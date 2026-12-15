@@ -33,6 +33,8 @@ export interface ScheduledRestoreValues {
         force_database: boolean;
         owner_user: string;
         parallel_restore: boolean;
+        /** Dump the source database on each run and import that, not the latest snapshot. */
+        fresh_snapshot: boolean;
         pre_restore_queries: string;
         post_restore_queries: string;
     };
@@ -58,7 +60,14 @@ const blank = (): ScheduledRestoreValues => ({
     schema_name: '',
     backup_schedule_id: '',
     enabled: true,
-    options: { force_database: false, owner_user: '', parallel_restore: false, pre_restore_queries: '', post_restore_queries: '' },
+    options: {
+        force_database: false,
+        owner_user: '',
+        parallel_restore: false,
+        fresh_snapshot: false,
+        pre_restore_queries: '',
+        post_restore_queries: '',
+    },
 });
 
 /** The step holding each field, to show a field the server rejected. */
@@ -232,7 +241,7 @@ function FormBody({ editing, options, onClose }: { editing: ScheduledRestoreEdit
                     <div className="space-y-4">
                         <p className="text-sm opacity-70">
                             {before}
-                            <strong>{__('latest completed snapshot')}</strong>
+                            <strong>{values.options.fresh_snapshot ? __('fresh dump') : __('latest completed snapshot')}</strong>
                             {after}
                         </p>
                         <Select
@@ -253,6 +262,14 @@ function FormBody({ editing, options, onClose }: { editing: ScheduledRestoreEdit
                             hint={databaseOptions.length === 0 ? __('No completed snapshots are available for this server yet.') : undefined}
                             onChange={(event) => set({ source_database_name: event.target.value })}
                         />
+                        <Checkbox
+                            label={__('Take a fresh dump before restoring')}
+                            hint={__(
+                                'Dump the source database on each run and import that dump, instead of the latest snapshot. The dump runs on the queue worker first, so the run takes as long as the dump does.',
+                            )}
+                            checked={values.options.fresh_snapshot}
+                            onChange={(fresh_snapshot) => set({ options: { ...values.options, fresh_snapshot } })}
+                        />
                     </div>
                 )}
 
@@ -268,6 +285,7 @@ function FormBody({ editing, options, onClose }: { editing: ScheduledRestoreEdit
                                         force_database: patch.force_database ?? values.options.force_database,
                                         owner_user: patch.owner_user ?? values.options.owner_user,
                                         parallel_restore: patch.parallel_restore ?? values.options.parallel_restore,
+                                        fresh_snapshot: values.options.fresh_snapshot,
                                         pre_restore_queries: patch.pre_restore_queries ?? values.options.pre_restore_queries,
                                         post_restore_queries: patch.post_restore_queries ?? values.options.post_restore_queries,
                                     },

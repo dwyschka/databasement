@@ -24,6 +24,8 @@ class ScheduledRestore extends Model
 
     public const string SKIP_PREVIOUS_IN_FLIGHT = 'previous_in_flight';
 
+    public const string SKIP_FRESH_SNAPSHOT_FAILED = 'fresh_snapshot_failed';
+
     /**
      * Tenancy is inherited from the target server; the source server is
      * constrained to the same organization at validation time.
@@ -42,6 +44,7 @@ class ScheduledRestore extends Model
         return match ($reason) {
             self::SKIP_NO_SNAPSHOT => __('No snapshot is available to restore from yet.'),
             self::SKIP_PREVIOUS_IN_FLIGHT => __('A previous run of this scheduled restore is still in progress.'),
+            self::SKIP_FRESH_SNAPSHOT_FAILED => __('The fresh dump this scheduled restore asked for failed, so nothing was restored.'),
             default => $reason,
         };
     }

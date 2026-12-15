@@ -20,6 +20,9 @@ readonly class RestoreOptions
         public bool $parallelRestore = false,
         ?string $postRestoreQueries = null,
         ?string $preRestoreQueries = null,
+        // A fresh dump of the source database, taken right before the restore
+        // instead of the latest snapshot there is. Scheduled restores only.
+        public bool $freshSnapshot = false,
     ) {
         $ownerUser = trim((string) $ownerUser);
         $this->ownerUser = $ownerUser !== '' ? $ownerUser : null;
@@ -46,11 +49,12 @@ readonly class RestoreOptions
             parallelRestore: filter_var($options['parallel_restore'] ?? false, FILTER_VALIDATE_BOOLEAN),
             postRestoreQueries: is_string($postRestoreQueries) ? $postRestoreQueries : null,
             preRestoreQueries: is_string($preRestoreQueries) ? $preRestoreQueries : null,
+            freshSnapshot: filter_var($options['fresh_snapshot'] ?? false, FILTER_VALIDATE_BOOLEAN),
         );
     }
 
     /**
-     * @return array{force_database?: true, owner_user?: string, parallel_restore?: true, post_restore_queries?: string, pre_restore_queries?: string}
+     * @return array{force_database?: true, owner_user?: string, parallel_restore?: true, post_restore_queries?: string, pre_restore_queries?: string, fresh_snapshot?: true}
      */
     public function toArray(): array
     {
@@ -60,6 +64,7 @@ readonly class RestoreOptions
             'parallel_restore' => $this->parallelRestore ?: null,
             'post_restore_queries' => $this->postRestoreQueries,
             'pre_restore_queries' => $this->preRestoreQueries,
+            'fresh_snapshot' => $this->freshSnapshot ?: null,
         ]);
     }
 }

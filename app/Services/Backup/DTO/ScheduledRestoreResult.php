@@ -17,6 +17,15 @@ readonly class ScheduledRestoreResult
     }
 
     /**
+     * A run that was handed to the queue: it takes a fresh dump before it
+     * restores, which no request or scheduler tick should wait for.
+     */
+    public static function queued(): self
+    {
+        return new self(null, null);
+    }
+
+    /**
      * @param  string  $reason  One of the ScheduledRestore::SKIP_* constants
      */
     public static function skipped(string $reason): self

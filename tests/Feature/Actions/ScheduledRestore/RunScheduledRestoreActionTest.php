@@ -1,12 +1,16 @@
 <?php
 
+use App\Actions\Backup\TriggerBackupAction;
 use App\Actions\Restore\DispatchRestoreAction;
 use App\Actions\Restore\TriggerRestoreAction;
 use App\Actions\ScheduledRestore\RunScheduledRestoreAction;
+use App\Enums\BackupDiscoveryState;
 use App\Jobs\ProcessRestoreJob;
+use App\Jobs\TakeFreshSnapshotForRestoreJob;
 use App\Models\Restore;
 use App\Models\ScheduledRestore;
 use App\Models\Snapshot;
+use App\Services\Backup\DTO\TriggerBackupResult;
 use Illuminate\Support\Facades\Queue;
 use Illuminate\Validation\ValidationException;
 
@@ -95,4 +99,46 @@ test('a restore that cannot be handed over is kept, so its failure stays visible
     expect(fn () => RunScheduledRestoreAction::run($scheduledRestore))->toThrow(RuntimeException::class);
 
     expect(Restore::where('scheduled_restore_id', $scheduledRestore->id)->count())->toBe(1);
+});
+
+test('a run that asks for a fresh dump is handed to the worker', function () {
+    $scheduledRestore = createScheduledRestore(['options' => ['fresh_snapshot' => true]]);
+
+    $result = RunScheduledRestoreAction::run($scheduledRestore);
+
+    expect($result->restore)->toBeNull()
+        ->and($result->skipReason)->toBeNull();
+    Queue::assertPushed(TakeFreshSnapshotForRestoreJob::class, 1);
+    Queue::assertNotPushed(ProcessRestoreJob::class);
+});
+
+test('the worker dumps the source database first and restores that dump', function () {
+    $scheduledRestore = createScheduledRestore(['options' => ['fresh_snapshot' => true]]);
+    $fresh = Snapshot::factory()->forServer($scheduledRestore->sourceServer)->withFile()->create(['database_name' => 'app']);
+
+    TriggerBackupAction::shouldRun()
+        ->once()
+        ->withArgs(fn ($backup, $userId, $method, $databaseNames, $synchronously) => $databaseNames === ['app'] && $synchronously === true)
+        ->andReturn(new TriggerBackupResult([$fresh], BackupDiscoveryState::NotNeeded));
+
+    $result = RunScheduledRestoreAction::run($scheduledRestore, takeFreshDump: true);
+
+    expect($result->restore->snapshot_id)->toBe($fresh->id)
+        ->and($result->restore->scheduled_restore_id)->toBe($scheduledRestore->id)
+        ->and($scheduledRestore->fresh()->last_skip_reason)->toBeNull();
+    Queue::assertPushed(ProcessRestoreJob::class, 1);
+});
+
+test('a fresh dump that did not come out skips the run with the reason', function () {
+    $scheduledRestore = createScheduledRestore(['options' => ['fresh_snapshot' => true]]);
+    $failed = Snapshot::factory()->forServer($scheduledRestore->sourceServer)->create(['database_name' => 'app']);
+    $failed->job->update(['status' => 'failed']);
+
+    TriggerBackupAction::shouldRun()->andReturn(new TriggerBackupResult([$failed], BackupDiscoveryState::NotNeeded));
+
+    expect(fn () => RunScheduledRestoreAction::run($scheduledRestore, takeFreshDump: true))
+        ->toThrow(ValidationException::class);
+
+    expect($scheduledRestore->fresh()->last_skip_reason)->toContain('did not complete');
+    Queue::assertNotPushed(ProcessRestoreJob::class);
 });

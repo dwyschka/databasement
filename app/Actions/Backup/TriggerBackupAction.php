@@ -33,12 +33,15 @@ class TriggerBackupAction
      * Given $databaseNames, only those databases are backed up, with no
      * listing or discovery. Each must fall within the configuration's scope.
      *
+     * With $synchronously the dumps run before this returns, on the caller's
+     * worker: a scheduled restore needs the file it is about to import.
+     *
      * @param  'manual'|'scheduled'  $method
      * @param  list<string>|null  $databaseNames
      *
-     * @throws ValidationException When the server's backups are disabled, or a database cannot be backed up
+     * @throws ValidationException When the server's backups are disabled, a database cannot be backed up, or a dump cannot be awaited
      */
-    public function handle(Backup $backup, ?int $triggeredByUserId = null, string $method = 'manual', ?array $databaseNames = null): TriggerBackupResult
+    public function handle(Backup $backup, ?int $triggeredByUserId = null, string $method = 'manual', ?array $databaseNames = null, bool $synchronously = false): TriggerBackupResult
     {
         $server = $backup->databaseServer;
 
@@ -72,7 +75,7 @@ class TriggerBackupAction
         }
 
         foreach ($snapshots as $snapshot) {
-            DispatchBackupAction::run($snapshot);
+            $synchronously ? DispatchBackupAction::make()->runNow($snapshot) : DispatchBackupAction::run($snapshot);
         }
 
         return new TriggerBackupResult($snapshots, BackupDiscoveryState::NotNeeded);

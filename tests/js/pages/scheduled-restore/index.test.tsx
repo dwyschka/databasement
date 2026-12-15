@@ -139,11 +139,50 @@ describe('scheduled restores index', () => {
                     force_database: false,
                     owner_user: '',
                     parallel_restore: false,
+                    fresh_snapshot: false,
                     pre_restore_queries: '',
                     post_restore_queries: '',
                 },
             },
         });
+    });
+
+    it('asks for a fresh dump before restoring', async () => {
+        const [source] = operator.form.sources;
+        const [target] = operator.form.targets;
+        fakeHttp(() => ({
+            body: {
+                target: { id: target!.value, name: 'Staging', type: 'mysql', typeLabel: 'MySQL' },
+                databases: ['staging_db'],
+                schemaName: null,
+                files: [],
+            },
+        }));
+        const { user, visit } = render();
+
+        await user.click(screen.getByRole('button', { name: 'New Scheduled Restore' }));
+        await user.type(dialog().getByRole('textbox', { name: 'Name' }), 'Nightly refresh');
+        await user.selectOptions(dialog().getByRole('combobox', { name: 'Schedule' }), String(operator.form.schedules[0]!.value));
+        await user.click(dialog().getByRole('button', { name: 'Next' }));
+
+        await user.selectOptions(dialog().getByRole('combobox', { name: 'Source Server' }), String(source!.value));
+        await user.selectOptions(dialog().getByRole('combobox', { name: 'Source database' }), 'app');
+        await user.click(dialog().getByRole('checkbox', { name: /Take a fresh dump before restoring/ }));
+        await user.click(dialog().getByRole('button', { name: 'Next' }));
+
+        await user.selectOptions(dialog().getByRole('combobox', { name: 'Target Server' }), String(target!.value));
+        await user.click(await dialog().findByRole('textbox', { name: 'Destination database name' }));
+        await user.click(dialog().getByRole('option', { name: 'staging_db' }));
+        await user.click(dialog().getByRole('button', { name: 'Create scheduled restore' }));
+
+        expect(lastVisit(visit)).toEqual(
+            expect.objectContaining({
+                url: '/scheduled-restores',
+                data: expect.objectContaining({
+                    options: expect.objectContaining({ fresh_snapshot: true }),
+                }),
+            }),
+        );
     });
 
     it('edits one, going back to the step the server rejects', async () => {

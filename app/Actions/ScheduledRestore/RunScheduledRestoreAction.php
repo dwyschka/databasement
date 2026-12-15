@@ -2,10 +2,14 @@
 
 namespace App\Actions\ScheduledRestore;
 
+use App\Actions\Backup\TriggerBackupAction;
 use App\Actions\Restore\TriggerRestoreAction;
+use App\Jobs\TakeFreshSnapshotForRestoreJob;
+use App\Models\Backup;
 use App\Models\BackupJob;
 use App\Models\Restore;
 use App\Models\ScheduledRestore;
+use App\Models\Snapshot;
 use App\Services\Backup\DTO\RestoreOptions;
 use App\Services\Backup\DTO\ScheduledRestoreResult;
 use App\Services\Backup\LatestSnapshotResolver;
@@ -37,21 +41,40 @@ class RunScheduledRestoreAction
      * scheduled run does not fail unseen. Runs of one scheduled restore are
      * serialized on its row, so two of them never both start a restore.
      *
+     * A run that asks for a fresh dump is handed to the queue: the dump takes
+     * as long as it takes, which no request waits for. The job calls back in
+     * with $takeFreshDump, takes the dump on its own worker and restores it.
+     *
      * @throws ValidationException When the restore is rejected
      */
-    public function handle(ScheduledRestore $scheduledRestore): ScheduledRestoreResult
+    public function handle(ScheduledRestore $scheduledRestore, bool $takeFreshDump = false): ScheduledRestoreResult
     {
         $scheduledRestore->loadMissing('targetServer');
+        $options = RestoreOptions::fromArray($scheduledRestore->options ?? []);
+
+        if ($options->freshSnapshot && ! $takeFreshDump) {
+            TakeFreshSnapshotForRestoreJob::dispatch($scheduledRestore->id);
+
+            return ScheduledRestoreResult::queued();
+        }
+
+        $fresh = null;
 
         try {
-            $result = DB::transaction(function () use ($scheduledRestore): ScheduledRestoreResult {
+            if ($options->freshSnapshot && ! $this->hasInflightRestore($scheduledRestore)) {
+                // Outside the transaction: it talks to the source server and
+                // writes a whole dump before the restore is created.
+                $fresh = $this->takeFreshSnapshot($scheduledRestore);
+            }
+
+            $result = DB::transaction(function () use ($scheduledRestore, $options, $fresh): ScheduledRestoreResult {
                 ScheduledRestore::query()->whereKey($scheduledRestore->id)->lockForUpdate()->first();
 
                 if ($this->hasInflightRestore($scheduledRestore)) {
                     return ScheduledRestoreResult::skipped(ScheduledRestore::SKIP_PREVIOUS_IN_FLIGHT);
                 }
 
-                $snapshot = $this->resolver->resolve($scheduledRestore);
+                $snapshot = $fresh ?? $this->resolver->resolve($scheduledRestore);
 
                 if (! $snapshot) {
                     return ScheduledRestoreResult::skipped(ScheduledRestore::SKIP_NO_SNAPSHOT);
@@ -61,7 +84,7 @@ class RunScheduledRestoreAction
                     snapshot: $snapshot,
                     targetServer: $scheduledRestore->targetServer,
                     schemaName: $scheduledRestore->schema_name,
-                    options: RestoreOptions::fromArray($scheduledRestore->options ?? []),
+                    options: $options,
                     scheduledRestoreId: $scheduledRestore->id,
                 ));
             });
@@ -77,6 +100,57 @@ class RunScheduledRestoreAction
         ])->save();
 
         return $result;
+    }
+
+    /**
+     * Dump the source database here and now, and hand back the snapshot the
+     * restore imports.
+     *
+     * @throws ValidationException When no backup configuration covers the database, or the dump does not come out
+     */
+    private function takeFreshSnapshot(ScheduledRestore $scheduledRestore): Snapshot
+    {
+        $databaseName = (string) $scheduledRestore->source_database_name;
+        $rejection = null;
+
+        $backups = Backup::with('databaseServer')
+            ->where('database_server_id', $scheduledRestore->source_server_id)
+            ->get();
+
+        foreach ($backups as $backup) {
+            try {
+                $result = TriggerBackupAction::run(
+                    $backup,
+                    method: 'scheduled',
+                    databaseNames: [$databaseName],
+                    synchronously: true,
+                );
+            } catch (ValidationException $e) {
+                // The database is outside this configuration's scope: try the server's next one.
+                $rejection = $e;
+
+                continue;
+            }
+
+            $snapshot = collect($result->snapshots)
+                ->first(fn (Snapshot $snapshot): bool => $snapshot->database_name === $databaseName);
+
+            $fresh = $snapshot && Snapshot::query()->completed()->fileExists()->whereKey($snapshot->id)->exists()
+                ? $snapshot
+                : null;
+
+            if ($fresh !== null) {
+                return $fresh;
+            }
+
+            throw ValidationException::withMessages([
+                'backup' => "The fresh dump of {$databaseName} did not complete, so there is nothing to restore.",
+            ]);
+        }
+
+        throw $rejection ?? ValidationException::withMessages([
+            'backup' => "No backup configuration of the source server covers {$databaseName}.",
+        ]);
     }
 
     private function hasInflightRestore(ScheduledRestore $scheduledRestore): bool
