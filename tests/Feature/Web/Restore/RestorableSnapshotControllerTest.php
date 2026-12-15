@@ -26,6 +26,33 @@ describe('the picker', function () {
             ->assertJsonPath('servers', [['value' => $source->id, 'label' => 'Compatible']]);
     })->with(['mysql', 'postgres', 'sqlite', 'firebird']);
 
+    test('a mysql or mariadb target also offers the shopware dumps, and a shopware target offers every mysql family dump', function () {
+        $mysql = DatabaseServer::factory()->create(['database_type' => 'mysql', 'name' => 'MySQL']);
+        $mariadb = DatabaseServer::factory()->create(['database_type' => 'mariadb', 'name' => 'MariaDB']);
+        $shopware = DatabaseServer::factory()->create(['database_type' => 'shopware', 'name' => 'Shopware']);
+
+        $shopwareSnapshot = Snapshot::factory()->forServer($shopware)->withFile()->create();
+        $mariadbSnapshot = Snapshot::factory()->forServer($mariadb)->withFile()->create();
+
+        $servers = fn (array $query) => collect($this->getJson(route('restorable-snapshots.index', $query))->json('servers'))
+            ->pluck('label')->sort()->values()->all();
+        $snapshots = fn (array $query) => collect($this->getJson(route('restorable-snapshots.index', $query))->json('data'))
+            ->pluck('id')->sort()->values()->all();
+
+        // A mysql server takes a Shopware dump, but not a MariaDB one.
+        expect($servers(['target_server_id' => $mysql->id]))->toBe(['Shopware'])
+            ->and($snapshots(['target_server_id' => $mysql->id]))->toBe([$shopwareSnapshot->id]);
+
+        // A mariadb server takes its own dumps and a Shopware dump, not a MySQL one.
+        expect($servers(['target_server_id' => $mariadb->id]))->toBe(['MariaDB', 'Shopware'])
+            ->and($snapshots(['target_server_id' => $mariadb->id]))->toBe(collect([$mariadbSnapshot->id, $shopwareSnapshot->id])->sort()->values()->all());
+
+        // A shopware server takes both engines' dumps, and its own; the MySQL
+        // server is not offered because it holds no snapshot.
+        expect($servers(['target_server_id' => $shopware->id]))->toBe(['MariaDB', 'Shopware'])
+            ->and($snapshots(['target_server_id' => $shopware->id]))->toBe(collect([$mariadbSnapshot->id, $shopwareSnapshot->id])->sort()->values()->all());
+    });
+
     test('a missing or failed snapshot is not offered', function () {
         Snapshot::factory()->fileMissing()->create();
         $failed = Snapshot::factory()->withFile()->create();

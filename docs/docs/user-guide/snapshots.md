@@ -32,6 +32,8 @@ When you restore a snapshot, Databasement:
 4. Drops and recreates the target database (if it exists)
 5. Restores the data using native database tools
 
+When the restore wizard already knows the target server, the snapshot picker lists only the dumps that server takes: a **MySQL** target also offers **Shopware** dumps, a **MariaDB** target its own and Shopware's, and a **Shopware** target every MySQL-family dump. MySQL and MariaDB dumps still stay apart.
+
 A pending or running restore can be cancelled from the **Restores** page or its job logs, with the `operate-restores` ability. It stops at its next step, or within 30 seconds while a command runs. A restore cancelled after step 4 leaves the target database partially restored.
 
 ### Restore Commands

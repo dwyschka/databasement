@@ -123,6 +123,18 @@ enum DatabaseType: string
     }
 
     /**
+     * The types whose snapshots can be restored into this type, i.e. the
+     * inverse of {@see restoreTargets()}: a MySQL server takes MySQL and
+     * Shopware dumps, a Shopware server also MariaDB ones.
+     *
+     * @return list<self>
+     */
+    public function restoreSources(): array
+    {
+        return array_values(array_filter(self::cases(), fn (self $type): bool => $type->canRestoreInto($this)));
+    }
+
+    /**
      * Whether a snapshot of this type can be restored into $target: the target
      * must appear in {@see restoreTargets()}.
      */

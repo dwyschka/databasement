@@ -16,19 +16,24 @@ use Illuminate\Support\Collection;
 class RestoreOptionsQuery
 {
     /**
-     * Servers with a completed snapshot, optionally of one database type.
-     * Redis is restored by hand, so it is never a source.
+     * Servers with a completed snapshot, optionally of some database types
+     * (see {@see DatabaseType::restoreSources()}). Redis is restored by hand,
+     * so it is never a source.
      *
+     * @param  array<int, DatabaseType|string>  $databaseTypes
      * @return Collection<int, DatabaseServer>
      */
-    public static function sourceServers(?string $databaseType = null): Collection
+    public static function sourceServers(array $databaseTypes = []): Collection
     {
         return DatabaseServer::query()
             ->whereHas('snapshots', function (Builder $query) {
                 /** @var Builder<Snapshot> $query */
                 $query->completed();
             })
-            ->when($databaseType, fn (Builder $query) => $query->whereRaw('database_type = ?', [$databaseType]))
+            ->when($databaseTypes !== [], fn (Builder $query) => $query->whereIn(
+                'database_type',
+                array_map(fn (DatabaseType|string $type): string => $type instanceof DatabaseType ? $type->value : $type, $databaseTypes),
+            ))
             ->where('database_type', '!=', DatabaseType::REDIS->value)
             ->orderBy('name')
             ->get(['id', 'name', 'database_type']);

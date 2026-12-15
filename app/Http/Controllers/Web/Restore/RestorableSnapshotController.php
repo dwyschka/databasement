@@ -33,7 +33,7 @@ class RestorableSnapshotController extends Controller
                     'type' => $target->database_type->value,
                     'typeLabel' => $target->database_type->label(),
                 ] : null,
-                'servers' => RestoreOptionsQuery::sourceServers($request->databaseType())
+                'servers' => RestoreOptionsQuery::sourceServers($request->sourceTypes())
                     ->map(fn (DatabaseServer $server) => ['value' => $server->id, 'label' => $server->name])
                     ->values(),
                 'types' => SelectOptions::from(DatabaseType::toSelectOptions(fn (DatabaseType $type): bool => $type !== DatabaseType::REDIS)),

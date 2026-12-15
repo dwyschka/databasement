@@ -13,8 +13,10 @@ use Illuminate\Validation\Rule;
 
 /**
  * The snapshot picker of the restore wizard: completed snapshots still on a
- * volume, of the target's type when the wizard restores onto a given server.
- * Redis snapshots are restored by hand, so they are never offered.
+ * volume, of the types the target can take when the wizard restores onto a
+ * given server (a MySQL target also takes a Shopware dump), else of the type
+ * picked in the filter. Redis snapshots are restored by hand, so they are
+ * never offered.
  */
 class ListRestorableSnapshotsRequest extends FormRequest
 {
@@ -53,12 +55,23 @@ class ListRestorableSnapshotsRequest extends FormRequest
     }
 
     /**
-     * The target's type when there is one, else the picker's type filter.
+     * The types whose snapshots the picker offers: the ones the target takes
+     * when there is one, else the type filter as it is, else all of them.
+     *
+     * @return array<int, string>
      */
-    public function databaseType(): ?string
+    public function sourceTypes(): array
     {
-        return $this->targetServer()?->database_type->value
-            ?? ($this->validated('database_type') ?: null);
+        $target = $this->targetServer();
+
+        if ($target !== null) {
+            return array_map(fn (DatabaseType $type): string => $type->value, $target->database_type->restoreSources());
+        }
+
+        /** @var string|null $filtered */
+        $filtered = $this->validated('database_type');
+
+        return $filtered === null || $filtered === '' ? [] : [$filtered];
     }
 
     /**
@@ -66,7 +79,7 @@ class ListRestorableSnapshotsRequest extends FormRequest
      */
     public function snapshotsQuery(): Builder
     {
-        $type = $this->databaseType();
+        $types = $this->sourceTypes();
         $serverId = $this->validated('server_id');
 
         return SnapshotQuery::buildFromParams(
@@ -75,7 +88,7 @@ class ListRestorableSnapshotsRequest extends FormRequest
             sortColumn: 'created_at',
             sortDirection: 'desc',
         )
-            ->when($type, fn (Builder $query) => $query->whereRaw('database_type = ?', [$type]))
+            ->when($types !== [], fn (Builder $query) => $query->whereIn('database_type', $types))
             ->when($serverId, fn (Builder $query) => $query->where('database_server_id', $serverId))
             ->where('database_type', '!=', DatabaseType::REDIS->value)
             ->completed()
