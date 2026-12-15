@@ -88,6 +88,14 @@ class Webhook extends Model
     }
 
     /**
+     * @return BelongsToMany<BackupSchedule, Webhook>
+     */
+    public function backupSchedules(): BelongsToMany
+    {
+        return $this->belongsToMany(BackupSchedule::class);
+    }
+
+    /**
      * @return BelongsToMany<Backup, Webhook>
      */
     public function backups(): BelongsToMany

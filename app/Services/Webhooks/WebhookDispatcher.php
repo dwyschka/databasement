@@ -4,6 +4,7 @@ namespace App\Services\Webhooks;
 
 use App\Enums\WebhookEvent;
 use App\Jobs\SendWebhookJob;
+use App\Models\BackupSchedule;
 use App\Models\Restore;
 use App\Models\Snapshot;
 use App\Models\Webhook;
@@ -72,6 +73,46 @@ class WebhookDispatcher
             $this->forRestore($restore),
             WebhookPayload::restore($restore),
         ));
+    }
+
+    public function scheduleStarted(BackupSchedule $schedule): void
+    {
+        $this->safely(fn () => $this->dispatch(
+            WebhookEvent::ScheduleStarted,
+            $this->forSchedule($schedule),
+            WebhookPayload::schedule($schedule),
+        ));
+    }
+
+    /**
+     * @param  array<int, array{backup_id: string, server: array{id: string, name: string, database_type: string}, snapshot_ids: array<int, string>}>  $runs
+     */
+    public function scheduleFinished(BackupSchedule $schedule, array $runs, int $failed = 0): void
+    {
+        $this->safely(fn () => $this->dispatch(
+            WebhookEvent::ScheduleFinished,
+            $this->forSchedule($schedule),
+            [...WebhookPayload::schedule($schedule, $runs), 'failed_backups' => $failed],
+        ));
+    }
+
+    public function scheduleFailed(BackupSchedule $schedule, string $error): void
+    {
+        $this->safely(fn () => $this->dispatch(
+            WebhookEvent::ScheduleFailed,
+            $this->forSchedule($schedule),
+            [...WebhookPayload::schedule($schedule), 'error' => $error],
+        ));
+    }
+
+    /**
+     * The webhooks of the schedule itself.
+     *
+     * @return Collection<int, Webhook>
+     */
+    private function forSchedule(BackupSchedule $schedule): Collection
+    {
+        return $schedule->webhooks()->get();
     }
 
     /**

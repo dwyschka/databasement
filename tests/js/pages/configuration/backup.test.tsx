@@ -62,7 +62,45 @@ describe('backup configuration', () => {
             expect.objectContaining({
                 url: '/configuration/backup/schedules',
                 method: 'post',
-                data: { name: 'Every 3 Hours', expression: '0 */3 * * *' },
+                data: { name: 'Every 3 Hours', expression: '0 */3 * * *', webhook_ids: [] },
+            }),
+        );
+    });
+
+    it('adds a schedule with the webhook chosen for it', async () => {
+        const webhook = props.webhooks[0]!;
+        const { user, visit } = render();
+
+        await user.click(screen.getByRole('button', { name: 'Add Schedule' }));
+        const dialog = within(screen.getByRole('dialog'));
+        await user.type(dialog.getByRole('textbox', { name: 'Name' }), 'Every 3 Hours');
+        await user.click(dialog.getByRole('combobox', { name: 'Webhooks' }));
+        await user.click(dialog.getByRole('option', { name: webhook.label }));
+
+        await user.click(dialog.getByRole('button', { name: 'Save' }));
+        expect(lastVisit(visit)).toEqual(
+            expect.objectContaining({
+                url: '/configuration/backup/schedules',
+                method: 'post',
+                data: { name: 'Every 3 Hours', expression: '', webhook_ids: [webhook.value] },
+            }),
+        );
+    });
+
+    it('saves an edited schedule with its webhook, and drops it when removed', async () => {
+        const webhook = props.webhooks[0]!;
+        const { user, visit } = render();
+
+        await user.click(row(inUse.name).getByRole('button', { name: 'Edit' }));
+        const dialog = within(screen.getByRole('dialog'));
+        await user.click(dialog.getByRole('button', { name: `Remove ${webhook.label}` }));
+        await user.click(dialog.getByRole('button', { name: 'Save' }));
+
+        expect(lastVisit(visit)).toEqual(
+            expect.objectContaining({
+                url: `/configuration/backup/schedules/${inUse.id}`,
+                method: 'put',
+                data: { name: inUse.name, expression: inUse.expression, webhook_ids: [] },
             }),
         );
     });

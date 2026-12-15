@@ -10,12 +10,17 @@ class UpdateBackupScheduleAction
 {
     use AsFake, AsObject;
 
-    public function handle(BackupSchedule $schedule, string $name, ?string $expression): BackupSchedule
+    /**
+     * @param  array<int, string>  $webhookIds  Webhooks called when the schedule runs
+     */
+    public function handle(BackupSchedule $schedule, string $name, ?string $expression, array $webhookIds = []): BackupSchedule
     {
         $schedule->update([
             'name' => $name,
             'expression' => $expression,
         ]);
+
+        $schedule->webhooks()->sync($webhookIds);
 
         return $schedule;
     }

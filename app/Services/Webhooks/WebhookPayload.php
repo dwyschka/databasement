@@ -2,6 +2,7 @@
 
 namespace App\Services\Webhooks;
 
+use App\Models\BackupSchedule;
 use App\Models\Restore;
 use App\Models\Snapshot;
 use Illuminate\Support\Carbon;
@@ -69,6 +70,29 @@ class WebhookPayload
                 ],
                 'database' => $restore->schema_name,
             ],
+        ];
+    }
+
+    /**
+     * A run of a backup schedule: the schedule itself and the backups it
+     * triggered, with the snapshots each of them created.
+     *
+     * @param  array<int, array{backup_id: string, server: array{id: string, name: string, database_type: string}, snapshot_ids: array<int, string>}>  $runs
+     * @return array<string, mixed>
+     */
+    public static function schedule(BackupSchedule $schedule, array $runs = []): array
+    {
+        return [
+            'schedule' => [
+                'id' => $schedule->id,
+                'name' => $schedule->name,
+                'expression' => $schedule->expression,
+            ],
+            'backups' => array_map(fn (array $run): array => [
+                'id' => $run['backup_id'],
+                'server' => $run['server'],
+                'snapshot_ids' => $run['snapshot_ids'],
+            ], $runs),
         ];
     }
 

@@ -4,11 +4,12 @@ sidebar_position: 5
 
 # Webhooks
 
-A webhook calls an HTTP endpoint when a backup or a restore finishes or fails, so another system can react to it — start a sync, warm a cache, kick off a deployment.
+A webhook calls an HTTP endpoint when a backup, a restore or a backup schedule runs, so another system can react to it — start a sync, warm a cache, kick off a deployment.
 
 Webhooks are defined once under **Configuration → Webhooks** and then attached where they should fire:
 
 - on a **backup configuration** (Configuration of a database server → the backup card), for its dumps
+- on a **backup schedule** (Configuration → Backup → *Edit* on a schedule), for its runs
 - on a **scheduled restore**, for its runs
 - in the **restore wizard**, for that one restore
 
@@ -24,10 +25,15 @@ Each webhook has a name, the endpoint URL, an optional signing secret, the event
 | `restore.started` | when a restore is handed to the queue or its agent, before it runs |
 | `restore.success` | after a restore finished |
 | `restore.failed` | when a restore failed |
+| `schedule.started` | when a backup schedule starts a run, before its backups are queued |
+| `schedule.finished` | after every backup the schedule triggered was queued for the run |
+| `schedule.failed` | when the run of a backup schedule could not be started |
 
 `*.started` fires once per run, as the run is queued — hook it to react before the dump or restore touches the database, for example to put the target into maintenance mode. Its payload carries the same identifiers as the finished event; the snapshot fields (`filename`, `size_bytes`, `started_at`) are still empty at that point, so read them from the matching `*.success` event.
 
-A webhook only receives the events it is subscribed to, and only from the backups and restores it is attached to. Deliveries run on the queue (three attempts, ten seconds apart), so a slow endpoint never delays the backup or restore itself.
+`schedule.*` fires **once per run of the schedule**, not once per backup it triggers. A schedule event is only sent to the webhooks attached to that schedule.
+
+A webhook only receives the events it is subscribed to, and only from the backups, restores and schedules it is attached to. Deliveries run on the queue (three attempts, ten seconds apart), so a slow endpoint never delays the backup or restore itself.
 
 ## Request
 
@@ -70,6 +76,24 @@ Restore events carry the restore, its source snapshot and its target instead:
     "server": { "id": "01J…", "name": "Staging", "database_type": "mysql" },
     "database": "app_staging"
   }
+}
+```
+
+Schedule events carry the schedule and the backups the run triggered, with the snapshots each of them created; `schedule.finished` also counts the dumps that failed (`failed_backups`), and `schedule.failed` carries an `error` instead:
+
+```json
+{
+  "event": "schedule.finished",
+  "occurred_at": "2026-01-31T02:10:00+00:00",
+  "schedule": { "id": "01J…", "name": "Nightly", "expression": "0 2 * * *" },
+  "backups": [
+    {
+      "id": "01J…",
+      "server": { "id": "01J…", "name": "Production", "database_type": "mysql" },
+      "snapshot_ids": ["01J…"]
+    }
+  ],
+  "failed_backups": 0
 }
 ```
 

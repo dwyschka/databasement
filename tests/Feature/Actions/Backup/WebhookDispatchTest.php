@@ -129,3 +129,44 @@ test('starting a restore queues the webhooks of the restore and of its schedule'
     Queue::assertPushed(SendWebhookJob::class, fn (SendWebhookJob $job) => $job->event === WebhookEvent::RestoreStarted->value
         && in_array($job->webhookId, [$onRestore->id, $onSchedule->id], true));
 });
+
+test('a schedule run fires its started and finished webhooks once, with what it triggered', function () {
+    Queue::fake();
+
+    $started = Webhook::factory()->events([WebhookEvent::ScheduleStarted])->create();
+    $finished = Webhook::factory()->events([WebhookEvent::ScheduleFinished])->create();
+    $ignored = Webhook::factory()->events([WebhookEvent::ScheduleFailed])->create();
+
+    $server = createDatabaseServer(['database_names' => ['app']]);
+    $backup = $server->backups->first();
+    $schedule = $backup->backupSchedule;
+    $schedule->webhooks()->attach([$started->id, $finished->id, $ignored->id]);
+
+    $this->artisan('backups:run', ['schedule' => $schedule->id])->assertSuccessful();
+
+    Queue::assertPushed(SendWebhookJob::class, 2);
+
+    Queue::assertPushed(SendWebhookJob::class, fn (SendWebhookJob $job) => $job->webhookId === $started->id
+        && $job->event === WebhookEvent::ScheduleStarted->value
+        && $job->payload['schedule']['id'] === $schedule->id
+        && $job->payload['backups'] === []);
+
+    Queue::assertPushed(SendWebhookJob::class, fn (SendWebhookJob $job) => $job->webhookId === $finished->id
+        && $job->event === WebhookEvent::ScheduleFinished->value
+        && $job->payload['failed_backups'] === 0
+        && $job->payload['backups'][0]['id'] === $backup->id
+        && $job->payload['backups'][0]['server']['name'] === $server->name
+        && count($job->payload['backups'][0]['snapshot_ids']) === 1);
+});
+
+test('a schedule without configured backups calls no webhook', function () {
+    Queue::fake();
+
+    $webhook = Webhook::factory()->events([WebhookEvent::ScheduleStarted])->create();
+    $schedule = dailySchedule();
+    $schedule->webhooks()->attach($webhook->id);
+
+    $this->artisan('backups:run', ['schedule' => $schedule->id])->assertSuccessful();
+
+    Queue::assertNotPushed(SendWebhookJob::class);
+});

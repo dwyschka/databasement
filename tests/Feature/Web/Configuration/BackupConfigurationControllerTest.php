@@ -2,11 +2,13 @@
 
 use App\Actions\Configuration\UpdateBackupSettingsAction;
 use App\Enums\Ability;
+use App\Enums\WebhookEvent;
 use App\Facades\AppConfig;
 use App\Models\BackupSchedule;
 use App\Models\DatabaseServer;
 use App\Models\ScheduledRestore;
 use App\Models\User;
+use App\Models\Webhook;
 use Inertia\Testing\AssertableInertia as Assert;
 
 function backupSettingsManager(): User
@@ -39,6 +41,8 @@ describe('edit', function () {
         $schedule = BackupSchedule::factory()->create(['name' => 'A Hourly', 'expression' => '0 * * * *']);
         DatabaseServer::factory()->create(['name' => 'Prod DB'])->backups->first()->update(['backup_schedule_id' => $schedule->id]);
         ScheduledRestore::factory()->create(['backup_schedule_id' => $schedule->id, 'name' => 'Nightly refresh']);
+        $webhook = Webhook::factory()->create(['name' => 'Sync Target', 'events' => [WebhookEvent::ScheduleFinished->value]]);
+        $schedule->webhooks()->attach($webhook);
 
         $response = $this->actingAs(backupSettingsManager())
             ->get(route('configuration.backup'))
@@ -59,6 +63,8 @@ describe('edit', function () {
                 ->where('schedules.0.scheduledRestores', ['count' => 1, 'names' => 'Nightly refresh'])
                 ->where('schedules.0.deleteBlockedReason', 'In use by servers and scheduled restores')
                 ->where('schedules.0.can', ['update' => true, 'delete' => true])
+                ->where('schedules.0.webhook_ids', [$webhook->id])
+                ->where('webhooks.0', ['value' => $webhook->id, 'label' => 'Sync Target'])
             );
 
         exportPageFixture($response);

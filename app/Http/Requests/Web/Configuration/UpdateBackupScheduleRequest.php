@@ -24,6 +24,8 @@ class UpdateBackupScheduleRequest extends FormRequest
         return [
             'name' => ['required', 'string', 'max:255', Rule::unique('backup_schedules', 'name')->ignore($this->schedule()->id)],
             'expression' => ['nullable', 'string', 'max:100', $this->cronRule()],
+            'webhook_ids' => ['nullable', 'array'],
+            'webhook_ids.*' => ['string', 'exists:webhooks,id'],
         ];
     }
 
@@ -41,5 +43,16 @@ class UpdateBackupScheduleRequest extends FormRequest
     public function expression(): ?string
     {
         return $this->cronExpression();
+    }
+
+    /**
+     * The webhooks called when this schedule runs.
+     *
+     * @return array<int, string>
+     */
+    public function webhookIds(): array
+    {
+        /** @var array<int, string> */
+        return array_values(array_filter((array) $this->validated('webhook_ids', []), 'is_string'));
     }
 }

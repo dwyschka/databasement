@@ -18,7 +18,7 @@ class BackupScheduleController extends Controller
 {
     public function store(CreateBackupScheduleRequest $request): RedirectResponse
     {
-        CreateBackupScheduleAction::run($request->name(), $request->expression());
+        CreateBackupScheduleAction::run($request->name(), $request->expression(), $request->webhookIds());
 
         Toast::success(__('Backup schedule saved.'));
 
@@ -27,7 +27,7 @@ class BackupScheduleController extends Controller
 
     public function update(UpdateBackupScheduleRequest $request, BackupSchedule $schedule): RedirectResponse
     {
-        UpdateBackupScheduleAction::run($schedule, $request->name(), $request->expression());
+        UpdateBackupScheduleAction::run($schedule, $request->name(), $request->expression(), $request->webhookIds());
 
         Toast::success(__('Backup schedule saved.'));
 

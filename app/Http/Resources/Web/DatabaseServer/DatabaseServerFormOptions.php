@@ -3,12 +3,13 @@
 namespace App\Http\Resources\Web\DatabaseServer;
 
 use App\Enums\VolumeType;
+use App\Enums\WebhookEvent;
 use App\Models\Agent;
 use App\Models\BackupSchedule;
 use App\Models\DatabaseServerSshConfig;
 use App\Models\NotificationChannel;
 use App\Models\Volume;
-use App\Models\Webhook;
+use App\Queries\WebhookOptionsQuery;
 use App\Support\Formatters;
 
 /**
@@ -65,20 +66,18 @@ class DatabaseServerFormOptions
     }
 
     /**
-     * The webhooks a backup configuration can call when its dump finishes,
-     * i.e. those listening to backups.
+     * The webhooks a backup configuration can call when its dump runs,
+     * finishes or fails.
      *
      * @return array<int, array{value: string, label: string}>
      */
     public static function webhooks(): array
     {
-        return Webhook::query()->where('enabled', true)->orderBy('name')->get()
-            ->filter(fn (Webhook $webhook) => $webhook->handles(\App\Enums\WebhookEvent::BackupStarted)
-                || $webhook->handles(\App\Enums\WebhookEvent::BackupSuccess)
-                || $webhook->handles(\App\Enums\WebhookEvent::BackupFailed))
-            ->map(fn (Webhook $webhook) => ['value' => $webhook->id, 'label' => $webhook->name])
-            ->values()
-            ->all();
+        return WebhookOptionsQuery::forEvents(
+            WebhookEvent::BackupStarted,
+            WebhookEvent::BackupSuccess,
+            WebhookEvent::BackupFailed,
+        );
     }
 
     /**

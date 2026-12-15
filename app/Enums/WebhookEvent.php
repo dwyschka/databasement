@@ -14,6 +14,9 @@ enum WebhookEvent: string
     case RestoreStarted = 'restore.started';
     case RestoreSuccess = 'restore.success';
     case RestoreFailed = 'restore.failed';
+    case ScheduleStarted = 'schedule.started';
+    case ScheduleFinished = 'schedule.finished';
+    case ScheduleFailed = 'schedule.failed';
 
     public function label(): string
     {
@@ -24,6 +27,9 @@ enum WebhookEvent: string
             self::RestoreStarted => __('Restore started'),
             self::RestoreSuccess => __('Restore succeeded'),
             self::RestoreFailed => __('Restore failed'),
+            self::ScheduleStarted => __('Schedule started'),
+            self::ScheduleFinished => __('Schedule finished'),
+            self::ScheduleFailed => __('Schedule failed'),
         };
     }
 
@@ -40,6 +46,9 @@ enum WebhookEvent: string
             self::RestoreStarted => __('When a restore of the source snapshot is handed to the queue or its agent, before it runs.'),
             self::RestoreSuccess => __('After a restore of the source snapshot finished.'),
             self::RestoreFailed => __('When a restore of the source snapshot failed.'),
+            self::ScheduleStarted => __('When a backup schedule starts a run, before its backups are triggered.'),
+            self::ScheduleFinished => __('After a backup schedule triggered every backup attached to it.'),
+            self::ScheduleFailed => __('When a run of the backup schedule aborted.'),
         };
     }
 }

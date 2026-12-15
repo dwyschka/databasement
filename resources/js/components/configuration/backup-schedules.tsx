@@ -9,6 +9,7 @@ import { Card } from '@/components/ui/card';
 import { DeleteConfirmationModal } from '@/components/delete-confirmation-modal';
 import { DataTable, type Column } from '@/components/ui/data-table';
 import { Popover } from '@/components/ui/popover';
+import type { SelectOption } from '@/components/ui/select';
 import { __, trans_choice } from '@/lib/i18n';
 
 import { BackupScheduleModal, type ScheduleDraft } from './backup-schedule-modal';
@@ -19,6 +20,8 @@ export interface BackupScheduleRow {
     name: string;
     /** Null when the schedule is manual only and never runs on its own. */
     expression: string | null;
+    /** The webhooks called when this schedule runs. */
+    webhook_ids: string[];
     description: string;
     servers: { count: number; names: string };
     scheduledRestores: { count: number; names: string };
@@ -27,7 +30,16 @@ export interface BackupScheduleRow {
     can: { update: boolean; delete: boolean };
 }
 
-export function BackupSchedules({ schedules, canCreate }: { schedules: BackupScheduleRow[]; canCreate: boolean }) {
+export function BackupSchedules({
+    schedules,
+    canCreate,
+    webhooks,
+}: {
+    schedules: BackupScheduleRow[];
+    canCreate: boolean;
+    /** The webhooks that listen to schedule events. */
+    webhooks: SelectOption[];
+}) {
     const [editing, setEditing] = useState<ScheduleDraft | null>(null);
     const [deleting, setDeleting] = useState<BackupScheduleRow | null>(null);
     const [processing, setProcessing] = useState(false);
@@ -94,7 +106,7 @@ export function BackupSchedules({ schedules, canCreate }: { schedules: BackupSch
                         label={__('Add Schedule')}
                         icon={PlusIcon}
                         className="btn-primary btn-sm"
-                        onClick={() => setEditing({ id: null, name: '', expression: '', description: null })}
+                        onClick={() => setEditing({ id: null, name: '', expression: '', description: null, webhook_ids: [] })}
                     />
                 )}
             </CardHeading>
@@ -126,7 +138,7 @@ export function BackupSchedules({ schedules, canCreate }: { schedules: BackupSch
                 )}
             />
 
-            {editing && <BackupScheduleModal schedule={editing} onClose={() => setEditing(null)} />}
+            {editing && <BackupScheduleModal schedule={editing} webhooks={webhooks} onClose={() => setEditing(null)} />}
 
             <DeleteConfirmationModal
                 open={deleting !== null}

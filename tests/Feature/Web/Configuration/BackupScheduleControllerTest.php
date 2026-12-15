@@ -14,7 +14,7 @@ function scheduleManager(): User
 }
 
 test('manage-backup-settings creates a schedule', function () {
-    CreateBackupScheduleAction::shouldRun()->once()->with('Every 3 Hours', '0 */3 * * *');
+    CreateBackupScheduleAction::shouldRun()->once()->with('Every 3 Hours', '0 */3 * * *', []);
 
     $this->actingAs(scheduleManager())
         ->post(route('backup-schedules.store'), ['name' => 'Every 3 Hours', 'expression' => '0 */3 * * *'])
@@ -45,9 +45,10 @@ test('a schedule without a cron expression is manual only', function () {
 
 test('manage-backup-settings edits a schedule, keeping its own name', function () {
     $schedule = BackupSchedule::factory()->create(['name' => 'Old Name', 'expression' => '0 1 * * *']);
-    UpdateBackupScheduleAction::shouldRun()->once()->withArgs(fn (BackupSchedule $updated, string $name, string $expression) => $updated->is($schedule)
+    UpdateBackupScheduleAction::shouldRun()->once()->withArgs(fn (BackupSchedule $updated, string $name, string $expression, array $webhookIds) => $updated->is($schedule)
         && $name === 'Old Name'
-        && $expression === '0 6 * * *');
+        && $expression === '0 6 * * *'
+        && $webhookIds === []);
 
     $this->actingAs(scheduleManager())
         ->put(route('backup-schedules.update', $schedule), ['name' => 'Old Name', 'expression' => '0 6 * * *'])
@@ -100,3 +101,21 @@ test('a schedule still in use is kept, with the reason', function (Closure $use,
         return $schedule;
     }, 'Cannot delete a schedule that is in use by scheduled restores.'],
 ]);
+
+test('a schedule keeps the webhooks chosen for it', function () {
+    $webhook = \App\Models\Webhook::factory()->events([\App\Enums\WebhookEvent::ScheduleFinished])->create();
+
+    $this->actingAs(scheduleManager())
+        ->post(route('backup-schedules.store'), ['name' => 'Sync Trigger', 'expression' => '0 4 * * *', 'webhook_ids' => [$webhook->id]])
+        ->assertSessionHasNoErrors()
+        ->assertRedirect();
+
+    $schedule = BackupSchedule::where('name', 'Sync Trigger')->firstOrFail();
+    expect($schedule->webhooks->pluck('id')->all())->toBe([$webhook->id]);
+
+    $this->actingAs(scheduleManager())
+        ->put(route('backup-schedules.update', $schedule), ['name' => 'Sync Trigger', 'expression' => '0 4 * * *', 'webhook_ids' => []])
+        ->assertSessionHasNoErrors();
+
+    expect($schedule->refresh()->webhooks)->toHaveCount(0);
+});

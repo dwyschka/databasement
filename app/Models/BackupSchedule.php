@@ -7,6 +7,7 @@ use Database\Factories\BackupScheduleFactory;
 use Illuminate\Database\Eloquent\Concerns\HasUlids;
 use Illuminate\Database\Eloquent\Factories\HasFactory;
 use Illuminate\Database\Eloquent\Model;
+use Illuminate\Database\Eloquent\Relations\BelongsToMany;
 use Illuminate\Database\Eloquent\Relations\HasMany;
 
 /**
@@ -63,6 +64,16 @@ class BackupSchedule extends Model
     public function backups(): HasMany
     {
         return $this->hasMany(Backup::class);
+    }
+
+    /**
+     * The webhooks called when this schedule runs, once per run.
+     *
+     * @return BelongsToMany<Webhook, BackupSchedule>
+     */
+    public function webhooks(): BelongsToMany
+    {
+        return $this->belongsToMany(Webhook::class);
     }
 
     /**

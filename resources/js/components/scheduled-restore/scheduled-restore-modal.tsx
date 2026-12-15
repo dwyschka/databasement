@@ -204,17 +204,19 @@ function FormBody({ editing, options, onClose }: { editing: ScheduledRestoreEdit
                             hint={__('Manage schedules in Configuration → Backup.')}
                             onChange={(event) => set({ backup_schedule_id: event.target.value })}
                         />
-                        {options.webhooks.length > 0 && (
-                            <Choices
-                                label={__('Webhooks')}
-                                placeholder={__('No webhook — nothing is called')}
-                                hint={__('Called when a run finishes or fails. Manage them in Configuration → Webhooks.')}
-                                options={options.webhooks}
-                                value={values.webhook_ids}
-                                error={errors.webhook_ids}
-                                onChange={(ids) => set({ webhook_ids: ids })}
-                            />
-                        )}
+                        <Choices
+                            label={__('Webhooks')}
+                            placeholder={__('No webhook — nothing is called')}
+                            hint={
+                                options.webhooks.length > 0
+                                    ? __('Called when a run starts, finishes or fails. Manage them in Configuration → Webhooks.')
+                                    : __('No webhook listens to restores yet. Create one in Configuration → Webhooks, then pick it here.')
+                            }
+                            options={options.webhooks}
+                            value={values.webhook_ids}
+                            error={errors.webhook_ids}
+                            onChange={(ids) => set({ webhook_ids: ids })}
+                        />
                         <Checkbox label={__('Enabled')} checked={values.enabled} onChange={(enabled) => set({ enabled })} />
                     </div>
                 )}

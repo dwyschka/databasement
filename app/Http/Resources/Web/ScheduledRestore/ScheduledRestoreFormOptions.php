@@ -6,8 +6,8 @@ use App\Enums\DatabaseType;
 use App\Enums\WebhookEvent;
 use App\Models\BackupSchedule;
 use App\Models\DatabaseServer;
-use App\Models\Webhook;
 use App\Queries\RestoreOptionsQuery;
+use App\Queries\WebhookOptionsQuery;
 
 /**
  * What the scheduled restore form offers: the schedules, the source servers
@@ -36,16 +36,11 @@ class ScheduledRestoreFormOptions
                 ->values()
                 ->all(),
             // The webhooks this scheduled restore can call, i.e. those listening to restores.
-            'webhooks' => Webhook::query()
-                ->where('enabled', true)
-                ->orderBy('name')
-                ->get()
-                ->filter(fn (Webhook $webhook) => $webhook->handles(WebhookEvent::RestoreStarted)
-                    || $webhook->handles(WebhookEvent::RestoreSuccess)
-                    || $webhook->handles(WebhookEvent::RestoreFailed))
-                ->map(fn (Webhook $webhook) => ['value' => $webhook->id, 'label' => $webhook->name])
-                ->values()
-                ->all(),
+            'webhooks' => WebhookOptionsQuery::forEvents(
+                WebhookEvent::RestoreStarted,
+                WebhookEvent::RestoreSuccess,
+                WebhookEvent::RestoreFailed,
+            ),
             'sources' => $sources
                 ->map(fn (DatabaseServer $server) => [
                     'value' => $server->id,

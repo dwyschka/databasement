@@ -30,6 +30,7 @@ class BackupScheduleQuery
                 'backups' => fn ($query) => $query->whereRelation('databaseServer', 'backups_enabled', true),
                 'backups.databaseServer:id,name',
                 'scheduledRestores:id,name,backup_schedule_id',
+                'webhooks:id,name',
             ])
             ->orderBy('name');
     }

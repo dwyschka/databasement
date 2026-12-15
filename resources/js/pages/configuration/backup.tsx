@@ -1,5 +1,6 @@
 import { Head } from '@inertiajs/react';
 
+import type { SelectOption } from '@/components/ui/select';
 import { BackupSchedules, type BackupScheduleRow } from '@/components/configuration/backup-schedules';
 import { BackupSettingsForm, type BackupSettings, type CompressionOption } from '@/components/configuration/backup-settings-form';
 import { configurationLayout } from '@/layouts/configuration-layout';
@@ -7,19 +8,21 @@ import { __ } from '@/lib/i18n';
 
 export interface Props {
     schedules: BackupScheduleRow[];
+    /** The webhooks a schedule can call when it runs. */
+    webhooks: SelectOption[];
     settings: BackupSettings;
     cronDescriptions: { cleanup_cron: string; verify_files_cron: string };
     compressionOptions: CompressionOption[];
     can: { manage: boolean; createSchedule: boolean; managePostScripts: boolean };
 }
 
-export default function BackupConfiguration({ schedules, settings, cronDescriptions, compressionOptions, can }: Props) {
+export default function BackupConfiguration({ schedules, webhooks, settings, cronDescriptions, compressionOptions, can }: Props) {
     return (
         <>
             <Head title={__('Configuration')} />
 
             <div className="grid gap-6">
-                <BackupSchedules schedules={schedules} canCreate={can.createSchedule} />
+                <BackupSchedules schedules={schedules} canCreate={can.createSchedule} webhooks={webhooks} />
                 <BackupSettingsForm settings={settings} cronDescriptions={cronDescriptions} compressionOptions={compressionOptions} can={can} />
             </div>
         </>
