@@ -10,6 +10,8 @@ readonly class RestoreOptions
 {
     public ?string $ownerUser;
 
+    public ?string $preRestoreQueries;
+
     public ?string $postRestoreQueries;
 
     public function __construct(
@@ -17,12 +19,16 @@ readonly class RestoreOptions
         ?string $ownerUser = null,
         public bool $parallelRestore = false,
         ?string $postRestoreQueries = null,
+        ?string $preRestoreQueries = null,
     ) {
         $ownerUser = trim((string) $ownerUser);
         $this->ownerUser = $ownerUser !== '' ? $ownerUser : null;
 
         $postRestoreQueries = trim((string) $postRestoreQueries);
         $this->postRestoreQueries = $postRestoreQueries !== '' ? $postRestoreQueries : null;
+
+        $preRestoreQueries = trim((string) $preRestoreQueries);
+        $this->preRestoreQueries = $preRestoreQueries !== '' ? $preRestoreQueries : null;
     }
 
     /**
@@ -32,17 +38,19 @@ readonly class RestoreOptions
     {
         $ownerUser = $options['owner_user'] ?? null;
         $postRestoreQueries = $options['post_restore_queries'] ?? null;
+        $preRestoreQueries = $options['pre_restore_queries'] ?? null;
 
         return new self(
             forceDatabase: filter_var($options['force_database'] ?? false, FILTER_VALIDATE_BOOLEAN),
             ownerUser: is_string($ownerUser) ? $ownerUser : null,
             parallelRestore: filter_var($options['parallel_restore'] ?? false, FILTER_VALIDATE_BOOLEAN),
             postRestoreQueries: is_string($postRestoreQueries) ? $postRestoreQueries : null,
+            preRestoreQueries: is_string($preRestoreQueries) ? $preRestoreQueries : null,
         );
     }
 
     /**
-     * @return array{force_database?: true, owner_user?: string, parallel_restore?: true, post_restore_queries?: string}
+     * @return array{force_database?: true, owner_user?: string, parallel_restore?: true, post_restore_queries?: string, pre_restore_queries?: string}
      */
     public function toArray(): array
     {
@@ -51,6 +59,7 @@ readonly class RestoreOptions
             'owner_user' => $this->ownerUser,
             'parallel_restore' => $this->parallelRestore ?: null,
             'post_restore_queries' => $this->postRestoreQueries,
+            'pre_restore_queries' => $this->preRestoreQueries,
         ]);
     }
 }

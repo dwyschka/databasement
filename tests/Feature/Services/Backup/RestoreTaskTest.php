@@ -529,6 +529,46 @@ test('execute runs the custom post-restore queries against the restored database
     makeRestoreTask($mockProvider)->execute($config, new InMemoryBackupLogger);
 });
 
+test('execute runs the custom pre-restore queries before the import', function () {
+    $mockHandler = Mockery::mock(DatabaseInterface::class, App\Services\Backup\Databases\RunsCustomQueries::class);
+    $mockHandler->shouldReceive('prepareForRestore')->once()->andReturnNull();
+    $mockHandler->shouldReceive('executeQueries')
+        ->once()
+        ->with('restored_db', ['SET GLOBAL restrict_fk_on_non_standard_key = OFF'], Mockery::type(InMemoryBackupLogger::class));
+    // The statements have run by the time the dump is imported.
+    $mockHandler->shouldReceive('restore')
+        ->once()
+        ->andReturnUsing(function (): DatabaseOperationResult {
+            expect(Mockery::getContainer()->mockery_getExpectationCount())->toBeGreaterThan(0);
+
+            return new DatabaseOperationResult(command: "echo 'fake restore'");
+        });
+
+    $mockProvider = Mockery::mock(DatabaseProvider::class);
+    $mockProvider->shouldReceive('makeFromConfig')->once()->andReturn($mockHandler);
+
+    setupDownloadMock();
+
+    $config = new RestoreConfig(
+        targetServer: buildTargetConfig(),
+        snapshotVolume: buildSnapshotVolumeConfig(),
+        snapshotFilename: 'backup.sql.gz',
+        snapshotFileSize: 1024,
+        snapshotCompressionType: CompressionType::GZIP,
+        snapshotDatabaseType: DatabaseType::MYSQL,
+        snapshotDatabaseName: 'sourcedb',
+        schemaName: 'restored_db',
+        workingDirectory: $this->tempDir.'/restore-pre-queries-'.uniqid(),
+        preRestoreQueries: 'SET GLOBAL restrict_fk_on_non_standard_key = OFF;',
+    );
+    mkdir($config->workingDirectory, 0755, true);
+
+    $logger = new InMemoryBackupLogger;
+    makeRestoreTask($mockProvider)->execute($config, $logger);
+
+    expect(collect($logger->getLogs())->pluck('message')->toArray())->toContain('Running custom pre-restore queries');
+});
+
 test('execute skips the custom queries when the handler cannot run them', function () {
     // Redis, MongoDB, SQLite and Firebird have no SQL dialect (or no PDO
     // driver) here, so they do not implement RunsCustomQueries at all.

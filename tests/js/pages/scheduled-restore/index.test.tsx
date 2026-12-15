@@ -135,7 +135,13 @@ describe('scheduled restores index', () => {
                 backup_schedule_id: operator.form.schedules[0]!.value,
                 webhook_ids: [],
                 enabled: true,
-                options: { force_database: false, owner_user: '', parallel_restore: false, post_restore_queries: '' },
+                options: {
+                    force_database: false,
+                    owner_user: '',
+                    parallel_restore: false,
+                    pre_restore_queries: '',
+                    post_restore_queries: '',
+                },
             },
         });
     });

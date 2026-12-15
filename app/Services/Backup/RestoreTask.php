@@ -94,6 +94,12 @@ class RestoreTask
                 $database->transferOwnership($config->schemaName, $config->ownerUser, $logger);
             }
 
+            if (($queries = self::splitStatements($config->preRestoreQueries ?? '')) !== []
+                && $database instanceof Databases\RunsCustomQueries) {
+                $logger->log('Running custom pre-restore queries', 'info', ['count' => count($queries)]);
+                $database->executeQueries($config->schemaName, $queries, $logger);
+            }
+
             $logger->log('Restoring database from snapshot', 'info', [
                 'source_database' => $config->snapshotDatabaseName,
                 'target_database' => $config->schemaName,

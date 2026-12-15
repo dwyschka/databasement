@@ -26,7 +26,13 @@ export interface RestoreRerun {
     targetServerId: string;
     schemaName: string;
     snapshotFileId: string | null;
-    options: { forceDatabase: boolean; ownerUser: string; parallelRestore: boolean; postRestoreQueries: string };
+    options: {
+        forceDatabase: boolean;
+        ownerUser: string;
+        parallelRestore: boolean;
+        preRestoreQueries: string;
+        postRestoreQueries: string;
+    };
 }
 
 /**
@@ -86,6 +92,7 @@ function WizardBody({ request, onClose }: { request: RestoreWizardRequest; onClo
                   force_database: rerun.options.forceDatabase,
                   owner_user: rerun.options.ownerUser,
                   parallel_restore: rerun.options.parallelRestore,
+                  pre_restore_queries: rerun.options.preRestoreQueries,
                   post_restore_queries: rerun.options.postRestoreQueries,
               }
             : emptyDestination(),
@@ -226,6 +233,7 @@ function WizardBody({ request, onClose }: { request: RestoreWizardRequest; onClo
                     force_database: values.force_database,
                     owner_user: values.owner_user,
                     parallel_restore: values.parallel_restore,
+                    pre_restore_queries: values.pre_restore_queries,
                     post_restore_queries: values.post_restore_queries,
                 },
             },

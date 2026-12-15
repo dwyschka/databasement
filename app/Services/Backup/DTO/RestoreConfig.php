@@ -27,6 +27,7 @@ readonly class RestoreConfig
         public ?string $postRestoreScript = null,
         public bool $parallelRestore = false,
         public ?string $postRestoreQueries = null,
+        public ?string $preRestoreQueries = null,
     ) {}
 
     public static function fromRestore(Restore $restore, SnapshotFile $sourceFile, string $workingDirectory): self
@@ -50,6 +51,7 @@ readonly class RestoreConfig
             postRestoreScript: AppConfig::get('backup.post_restore_script'),
             parallelRestore: filter_var($restore->getOption('parallel_restore', false), FILTER_VALIDATE_BOOLEAN),
             postRestoreQueries: is_string($queries = $restore->getOption('post_restore_queries')) && trim($queries) !== '' ? $queries : null,
+            preRestoreQueries: is_string($queries = $restore->getOption('pre_restore_queries')) && trim($queries) !== '' ? $queries : null,
         );
     }
 
@@ -67,6 +69,7 @@ readonly class RestoreConfig
      *     post_restore_script: string|null,
      *     parallel_restore: bool,
      *     post_restore_queries: string|null,
+     *     pre_restore_queries: string|null,
      * }
      */
     public function toPayload(): array
@@ -90,6 +93,7 @@ readonly class RestoreConfig
             'post_restore_script' => $this->postRestoreScript,
             'parallel_restore' => $this->parallelRestore,
             'post_restore_queries' => $this->postRestoreQueries,
+            'pre_restore_queries' => $this->preRestoreQueries,
         ];
     }
 
@@ -105,6 +109,7 @@ readonly class RestoreConfig
      *     post_restore_script?: string|null,
      *     parallel_restore?: bool,
      *     post_restore_queries?: string|null,
+     *     pre_restore_queries?: string|null,
      * }  $payload
      */
     public static function fromPayload(array $payload, string $workingDirectory): self
@@ -128,6 +133,7 @@ readonly class RestoreConfig
             postRestoreScript: $payload['post_restore_script'] ?? null,
             parallelRestore: (bool) ($payload['parallel_restore'] ?? false),
             postRestoreQueries: is_string($queries = ($payload['post_restore_queries'] ?? null)) && trim($queries) !== '' ? $queries : null,
+            preRestoreQueries: is_string($queries = ($payload['pre_restore_queries'] ?? null)) && trim($queries) !== '' ? $queries : null,
         );
     }
 }

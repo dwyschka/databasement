@@ -41,6 +41,7 @@ class CreateRestoreRequest extends FormRequest
             'options.force_database' => ['boolean'],
             'options.owner_user' => ['nullable', 'string', 'max:255'],
             'options.parallel_restore' => ['boolean'],
+            'options.pre_restore_queries' => ['nullable', 'string', 'max:20000'],
             'options.post_restore_queries' => ['nullable', 'string', 'max:20000'],
             'webhook_ids' => ['nullable', 'array'],
             'webhook_ids.*' => ['string', 'exists:webhooks,id'],

@@ -32,6 +32,15 @@ When you restore a snapshot, Databasement:
 4. Drops and recreates the target database (if it exists)
 5. Restores the data using native database tools
 
+### Custom SQL around the import
+
+A restore takes two optional blocks of SQL, one or more semicolon-separated statements each, in the **destination** step of the wizard and in a scheduled restore:
+
+- **Before restore** runs against the target once it is dropped and recreated, before the dump is imported — for switches that have to be in place for the import, or to clear what a previous run left behind.
+- **After restore** runs against the restored database — for scrubbing a copy taken from production, for example.
+
+Both are skipped when the step before them fails. A `SET` statement in the pre-restore block runs on its own connection and does not reach the import client, which opens another one: use `SET GLOBAL …` when a setting has to apply to the import.
+
 ### Foreign keys from older servers
 
 MySQL 8.0.16 and later refuse a foreign key whose referenced table has no unique key for exactly the referenced columns (`ERROR 6125`), and MySQL 8.4 keeps that rule permanently. Servers migrated from older versions still hold such keys — a Shopware plugin referencing the `id` of a table whose primary key is `(id, version_id, …)`, for example — so their dumps would stop half way through the import. Databasement therefore relaxes `restrict_fk_on_non_standard_key` for the session of a restore into a MySQL 8.0.16+ server, and notes it in the job log. MariaDB has no such rule.

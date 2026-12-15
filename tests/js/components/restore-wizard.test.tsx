@@ -90,7 +90,13 @@ describe('restore wizard', () => {
                 schema_name: 'restored_db',
                 snapshot_file_id: null,
                 webhook_ids: [],
-                options: { force_database: false, owner_user: '', parallel_restore: false, post_restore_queries: '' },
+                options: {
+                    force_database: false,
+                    owner_user: '',
+                    parallel_restore: false,
+                    pre_restore_queries: '',
+                    post_restore_queries: '',
+                },
             },
         });
     });

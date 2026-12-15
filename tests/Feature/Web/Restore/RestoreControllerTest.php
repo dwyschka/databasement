@@ -87,6 +87,7 @@ describe('index', function () {
                         'forceDatabase' => true,
                         'ownerUser' => 'postgres',
                         'parallelRestore' => false,
+                        'preRestoreQueries' => '',
                         'postRestoreQueries' => '',
                     ],
                 ])

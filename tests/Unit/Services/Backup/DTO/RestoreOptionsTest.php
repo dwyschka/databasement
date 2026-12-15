@@ -6,6 +6,11 @@ test('empty options are left out of the stored shape', function () {
     expect((new RestoreOptions(ownerUser: '   '))->toArray())->toBe([]);
 });
 
+test('the pre-restore queries are kept, and trimmed', function () {
+    expect((new RestoreOptions(preRestoreQueries: '  SET GLOBAL x = 1;  '))->toArray())
+        ->toBe(['pre_restore_queries' => 'SET GLOBAL x = 1;']);
+});
+
 test('the owner user is trimmed', function () {
     expect((new RestoreOptions(ownerUser: ' pg_owner '))->ownerUser)->toBe('pg_owner');
 });

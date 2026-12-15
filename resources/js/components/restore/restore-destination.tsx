@@ -21,6 +21,8 @@ export interface DestinationValues {
     force_database: boolean;
     owner_user: string;
     parallel_restore: boolean;
+    /** SQL run against the prepared, still empty target, before the import. */
+    pre_restore_queries: string;
     post_restore_queries: string;
 }
 
@@ -30,6 +32,7 @@ export const emptyDestination = (): DestinationValues => ({
     force_database: false,
     owner_user: '',
     parallel_restore: false,
+    pre_restore_queries: '',
     post_restore_queries: '',
 });
 
@@ -50,11 +53,11 @@ interface RestoreDestinationProps {
 }
 
 /**
- * The engines whose client can run the custom statements after the import:
+ * The engines whose client can run the custom statements around the import:
  * the ones with a PDO driver wired up in the backend
  * ({@see \\App\\Services\\Backup\\Databases\\RunsCustomQueries}).
  */
-function supportsPostRestoreQueries(type: DatabaseTypeValue): boolean {
+function supportsCustomQueries(type: DatabaseTypeValue): boolean {
     return type === 'mysql' || type === 'mariadb' || type === 'shopware' || type === 'postgres' || type === 'mssql';
 }
 
@@ -128,7 +131,28 @@ export function RestoreDestination({
                         />
                     )}
 
-                    {supportsPostRestoreQueries(targetType) && (
+                    {supportsCustomQueries(targetType) && (
+                        <Textarea
+                            label={__('Custom SQL to run before restore')}
+                            placeholder="SET GLOBAL restrict_fk_on_non_standard_key = OFF;"
+                            hint={
+                                values.schema_name === ''
+                                    ? __(
+                                          'Optional. One or more semicolon-separated statements, run against the empty target database after it is prepared and before the dump is imported.',
+                                      )
+                                    : __(
+                                          'Optional. One or more semicolon-separated statements, run against the empty :database after it is prepared and before the dump is imported. A session variable set here does not reach the import, which opens its own connection — set it globally if it has to apply.',
+                                          { database: values.schema_name },
+                                      )
+                            }
+                            rows={2}
+                            value={values.pre_restore_queries}
+                            error={errors['options.pre_restore_queries']}
+                            onChange={(event) => onChange({ pre_restore_queries: event.target.value })}
+                        />
+                    )}
+
+                    {supportsCustomQueries(targetType) && (
                         <Textarea
                             label={__('Custom SQL to run after restore')}
                             placeholder="UPDATE users SET password = NULL WHERE email NOT LIKE '%@ourcompany.com';"
