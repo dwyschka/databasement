@@ -44,6 +44,12 @@ class MysqlDatabase implements DatabaseInterface, RunsCustomQueries
     /** Server version from which the MariaDB client dumps stored packages. */
     private const string MARIADB_PACKAGES_VERSION = '10.3.0';
 
+    /** MySQL version that refuses a foreign key referencing a non-unique key. */
+    private const string RESTRICT_FK_VERSION = '8.0.16';
+
+    /** Relies on the session variable that version guards, see {@see acceptsNonStandardForeignKeys()}. */
+    private const string RELAX_FOREIGN_KEYS_FLAG = " --init-command='SET SESSION restrict_fk_on_non_standard_key = 0'";
+
     private const array EXCLUDED_DATABASES = [
         'information_schema',
         'performance_schema',
@@ -241,31 +247,66 @@ class MysqlDatabase implements DatabaseInterface, RunsCustomQueries
 
     public function restore(string $inputPath): DatabaseOperationResult
     {
+        $relaxedKeys = $this->acceptsNonStandardForeignKeys();
+
         // `source` is a MariaDB client builtin; Oracle's sends it to the server
         // and gets a syntax error, so that one reads the dump from stdin.
         if ($this->usesMysqlClient()) {
             return new DatabaseOperationResult(command: sprintf(
-                '%s %s --user=%s --password=%s %s --database=%s < %s',
+                '%s %s --user=%s --password=%s %s%s --database=%s < %s',
                 self::MYSQL_CLIENT_BINARY,
                 $this->connectionFlags(),
                 escapeshellarg($this->config['user']),
                 escapeshellarg($this->config['pass']),
                 $this->mysqlSslFlag(),
+                $relaxedKeys ? self::RELAX_FOREIGN_KEYS_FLAG : '',
                 DatabaseOperationResult::escapeDatabaseName($this->config['database']),
                 escapeshellarg($inputPath)
-            ));
+            ), log: $this->relaxedKeysLog($relaxedKeys));
         }
 
         return new DatabaseOperationResult(command: sprintf(
-            '%s %s --user=%s --password=%s %s --database=%s -e %s',
+            '%s %s --user=%s --password=%s %s%s --database=%s -e %s',
             self::CLIENT_BINARY,
             $this->connectionFlags(),
             escapeshellarg($this->config['user']),
             escapeshellarg($this->config['pass']),
             $this->getSslFlag(),
+            $relaxedKeys ? self::RELAX_FOREIGN_KEYS_FLAG : '',
             DatabaseOperationResult::escapeDatabaseName($this->config['database']),
             escapeshellarg('source '.$inputPath)
-        ));
+        ), log: $this->relaxedKeysLog($relaxedKeys));
+    }
+
+    /**
+     * Whether the restore may create the foreign keys a dump holds, even the
+     * ones the server would refuse on its own.
+     *
+     * MySQL 8.0.16 and later reject a foreign key whose referenced table has no
+     * unique key for exactly the referenced columns, and MySQL 8.4 keeps no
+     * switch to go back. An older server — a shop migrated from 5.7, a plugin
+     * referencing the `id` of a table keyed by `(id, version_id, …)` — keeps
+     * such keys, so its dump imports into nothing this new. The rule is a
+     * session variable, so a restore relaxes it for its own import; MariaDB has
+     * no such rule and needs no flag.
+     */
+    private function acceptsNonStandardForeignKeys(): bool
+    {
+        $version = $this->serverVersion();
+
+        if ($version === null || str_contains(strtolower($version), 'mariadb')) {
+            return false;
+        }
+
+        return version_compare($version, self::RESTRICT_FK_VERSION, '>=');
+    }
+
+    private function relaxedKeysLog(bool $relaxed): ?DatabaseOperationLog
+    {
+        return $relaxed ? new DatabaseOperationLog(
+            'Foreign keys that reference a non-unique key are accepted on import: this server refuses them by default (restrict_fk_on_non_standard_key), and dumps written by older servers still contain them.',
+            'info',
+        ) : null;
     }
 
     public function prepareForRestore(string $schemaName, BackupLogger $logger, bool $forceDatabase = false): void

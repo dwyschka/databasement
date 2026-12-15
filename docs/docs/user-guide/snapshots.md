@@ -32,6 +32,10 @@ When you restore a snapshot, Databasement:
 4. Drops and recreates the target database (if it exists)
 5. Restores the data using native database tools
 
+### Foreign keys from older servers
+
+MySQL 8.0.16 and later refuse a foreign key whose referenced table has no unique key for exactly the referenced columns (`ERROR 6125`), and MySQL 8.4 keeps that rule permanently. Servers migrated from older versions still hold such keys — a Shopware plugin referencing the `id` of a table whose primary key is `(id, version_id, …)`, for example — so their dumps would stop half way through the import. Databasement therefore relaxes `restrict_fk_on_non_standard_key` for the session of a restore into a MySQL 8.0.16+ server, and notes it in the job log. MariaDB has no such rule.
+
 When the restore wizard already knows the target server, the snapshot picker lists only the dumps that server takes: a **MySQL** target also offers **Shopware** dumps, a **MariaDB** target its own and Shopware's, and a **Shopware** target every MySQL-family dump. MySQL and MariaDB dumps still stay apart.
 
 A pending or running restore can be cancelled from the **Restores** page or its job logs, with the `operate-restores` ability. It stops at its next step, or within 30 seconds while a command runs. A restore cancelled after step 4 leaves the target database partially restored.

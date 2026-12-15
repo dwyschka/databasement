@@ -190,18 +190,40 @@ test('dump drops --routines for MySQL versions that trip the MariaDB package che
         ->and($result->log?->message)->toContain('26.7.0');
 });
 
-test("restore feeds the dump to Oracle's client on stdin", function () {
+test("restore feeds the dump to Oracle's client on stdin, accepting the non-standard keys it holds", function () {
     $result = mysqlDatabaseReportingVersion('8.4.11')->restore('/tmp/restore.sql');
 
     expect($result->command)->toBe(
-        "/opt/mysql-client/bin/mysql --host='db.local' --port='3306' --user='root' --password='secret' --ssl-mode=DISABLED --database='myapp' < '/tmp/restore.sql'"
-    );
+        "/opt/mysql-client/bin/mysql --host='db.local' --port='3306' --user='root' --password='secret' --ssl-mode=DISABLED --init-command='SET SESSION restrict_fk_on_non_standard_key = 0' --database='myapp' < '/tmp/restore.sql'"
+    )->and($result->log?->level)->toBe('info')
+        ->and($result->log?->message)->toContain('restrict_fk_on_non_standard_key');
 });
+
+test('restore leaves the foreign key restriction alone where the server has none', function (?string $version, bool $mysqlClient) {
+    $result = mysqlDatabaseReportingVersion($version, mysqlClient: $mysqlClient)->restore('/tmp/restore.sql');
+
+    expect($result->command)->not->toContain('restrict_fk_on_non_standard_key')
+        ->and($result->log)->toBeNull();
+})->with([
+    'mysql 5.7' => ['5.7.44', true],
+    'mysql 8.0.15' => ['8.0.15', true],
+    'mariadb served by Oracle\'s client' => ['11.4.12-MariaDB', true],
+    'unknown version' => [null, true],
+]);
 
 test('restore falls back to the MariaDB client without Oracle\'s client', function () {
     $result = mysqlDatabaseReportingVersion('11.4.12-MariaDB', mysqlClient: false)->restore('/tmp/restore.sql');
 
     expect($result->command)->toStartWith('mariadb ')
+        ->and($result->command)->toContain("-e 'source /tmp/restore.sql'")
+        ->and($result->command)->not->toContain('restrict_fk_on_non_standard_key');
+});
+
+test('restore with the MariaDB client relaxes the foreign key restriction of a MySQL server', function () {
+    $result = mysqlDatabaseReportingVersion('8.4.11', mysqlClient: false)->restore('/tmp/restore.sql');
+
+    expect($result->command)->toStartWith('mariadb ')
+        ->and($result->command)->toContain("--init-command='SET SESSION restrict_fk_on_non_standard_key = 0'")
         ->and($result->command)->toContain("-e 'source /tmp/restore.sql'");
 });
 
@@ -214,11 +236,14 @@ test('dump does not probe the server when the config is not for a live server', 
     expect($db->dump('/path/to/output')->command)->toContain('--routines');
 });
 
+// Without a version to compare — no probing, so no MySQL flavour — the client
+// is left as it is and a dump holding such a key fails as the server says.
 test('restore feeds the dump to Oracle\'s client on stdin by default', function () {
     $result = $this->db->restore('/tmp/restore.sql');
 
     expect($result)->toBeInstanceOf(DatabaseOperationResult::class)
-        ->and($result->command)->toBe("/opt/mysql-client/bin/mysql --host='db.local' --port='3306' --user='root' --password='secret' --ssl-mode=DISABLED --database='myapp' < '/tmp/restore.sql'");
+        ->and($result->command)->toBe("/opt/mysql-client/bin/mysql --host='db.local' --port='3306' --user='root' --password='secret' --ssl-mode=DISABLED --database='myapp' < '/tmp/restore.sql'")
+        ->and($result->log)->toBeNull();
 });
 
 test('restore uses the MariaDB client, and its ssl flags, without Oracle\'s client', function () {

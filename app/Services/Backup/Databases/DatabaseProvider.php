@@ -125,7 +125,7 @@ class DatabaseProvider
         // Marks a live server: the handler may query it for the MySQL/MariaDB
         // flavour, or for the PostgreSQL major that decides which client build
         // to run. Display-only configs, like the dump preview, leave it unset.
-        if (in_array($config->databaseType, [DatabaseType::MYSQL, DatabaseType::MARIADB, DatabaseType::POSTGRESQL], true)) {
+        if (in_array($config->databaseType, [DatabaseType::MYSQL, DatabaseType::MARIADB, DatabaseType::SHOPWARE, DatabaseType::POSTGRESQL], true)) {
             $dbConfig['probe_server_version'] = true;
         }
 
