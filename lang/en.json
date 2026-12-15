@@ -194,7 +194,7 @@
     "Built-in": "Built-in",
     "By": "By",
     "Call an HTTP endpoint when a backup or a restore of the configurations it is attached to finishes or fails.": "Call an HTTP endpoint when a backup or a restore of the configurations it is attached to finishes or fails.",
-    "Called once per run of this schedule, before and after its backups are triggered. Manage them in Configuration → Webhooks.": "Called once per run of this schedule, before and after its backups are triggered. Manage them in Configuration → Webhooks.",
+    "Called once per run of this schedule. Pick below which events call each of them. Manage them in Configuration → Webhooks.": "Called once per run of this schedule. Pick below which events call each of them. Manage them in Configuration → Webhooks.",
     "Called when a run starts, finishes or fails. Manage them in Configuration → Webhooks.": "Called when a run starts, finishes or fails. Manage them in Configuration → Webhooks.",
     "Called when this restore finishes or fails. Manage them in Configuration → Webhooks.": "Called when this restore finishes or fails. Manage them in Configuration → Webhooks.",
     "Called with a POST and a JSON body when a subscribed event happens.": "Called with a POST and a JSON body when a subscribed event happens.",
