@@ -52,6 +52,18 @@ class Webhook extends Model
     }
 
     /**
+     * How this webhook is attached to a backup schedule, when it was loaded
+     * through that relation: which of the schedule's events it is called for
+     * there.
+     */
+    public function scheduleAttachment(): ?BackupScheduleWebhook
+    {
+        $pivot = $this->getRelationValue('pivot');
+
+        return $pivot instanceof BackupScheduleWebhook ? $pivot : null;
+    }
+
+    /**
      * Whether this webhook wants to be called for the event: it is enabled and
      * subscribed to it.
      */

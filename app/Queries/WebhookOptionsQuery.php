@@ -24,6 +24,28 @@ class WebhookOptionsQuery
     }
 
     /**
+     * The webhooks a schedule may call, each with the schedule events it
+     * subscribes to: the events one can attach it for on a schedule.
+     *
+     * @return array<int, array{value: string, label: string, events: array<int, array{value: string, label: string}>}>
+     */
+    public static function scheduleOptions(): array
+    {
+        return self::enabled(WebhookEvent::scheduleCases())
+            ->map(fn (Webhook $webhook): array => [
+                'value' => $webhook->id,
+                'label' => $webhook->name,
+                'events' => $webhook->subscribedEvents()
+                    ->filter(fn (WebhookEvent $event): bool => $event->isSchedule())
+                    ->map(fn (WebhookEvent $event): array => ['value' => $event->value, 'label' => $event->label()])
+                    ->values()
+                    ->all(),
+            ])
+            ->values()
+            ->all();
+    }
+
+    /**
      * @param  array<int, WebhookEvent>  $events
      * @return Collection<int, Webhook>
      */

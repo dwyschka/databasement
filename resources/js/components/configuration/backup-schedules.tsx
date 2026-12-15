@@ -9,10 +9,9 @@ import { Card } from '@/components/ui/card';
 import { DeleteConfirmationModal } from '@/components/delete-confirmation-modal';
 import { DataTable, type Column } from '@/components/ui/data-table';
 import { Popover } from '@/components/ui/popover';
-import type { SelectOption } from '@/components/ui/select';
 import { __, trans_choice } from '@/lib/i18n';
 
-import { BackupScheduleModal, type ScheduleDraft } from './backup-schedule-modal';
+import { BackupScheduleModal, type ScheduleDraft, type ScheduleWebhook, type ScheduleWebhookOption } from './backup-schedule-modal';
 import { Badge } from '@/components/ui/badge';
 
 export interface BackupScheduleRow {
@@ -20,8 +19,8 @@ export interface BackupScheduleRow {
     name: string;
     /** Null when the schedule is manual only and never runs on its own. */
     expression: string | null;
-    /** The webhooks called when this schedule runs. */
-    webhook_ids: string[];
+    /** The webhooks called when this schedule runs, with the events each is called for. */
+    webhooks: ScheduleWebhook[];
     description: string;
     servers: { count: number; names: string };
     scheduledRestores: { count: number; names: string };
@@ -37,8 +36,8 @@ export function BackupSchedules({
 }: {
     schedules: BackupScheduleRow[];
     canCreate: boolean;
-    /** The webhooks that listen to schedule events. */
-    webhooks: SelectOption[];
+    /** The webhooks that listen to schedule events, with the events they listen to. */
+    webhooks: ScheduleWebhookOption[];
 }) {
     const [editing, setEditing] = useState<ScheduleDraft | null>(null);
     const [deleting, setDeleting] = useState<BackupScheduleRow | null>(null);
@@ -106,7 +105,7 @@ export function BackupSchedules({
                         label={__('Add Schedule')}
                         icon={PlusIcon}
                         className="btn-primary btn-sm"
-                        onClick={() => setEditing({ id: null, name: '', expression: '', description: null, webhook_ids: [] })}
+                        onClick={() => setEditing({ id: null, name: '', expression: '', description: null, webhooks: [] })}
                     />
                 )}
             </CardHeading>

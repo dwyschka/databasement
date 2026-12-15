@@ -3,13 +3,14 @@
 namespace App\Http\Requests\Web\Configuration;
 
 use App\Http\Requests\Web\Configuration\Concerns\ValidatesCronExpressions;
+use App\Http\Requests\Web\Configuration\Concerns\ValidatesScheduleWebhooks;
 use App\Models\BackupSchedule;
 use Illuminate\Foundation\Http\FormRequest;
 use Illuminate\Validation\Rule;
 
 class CreateBackupScheduleRequest extends FormRequest
 {
-    use ValidatesCronExpressions;
+    use ValidatesCronExpressions, ValidatesScheduleWebhooks;
 
     public function authorize(): bool
     {
@@ -24,8 +25,7 @@ class CreateBackupScheduleRequest extends FormRequest
         return [
             'name' => ['required', 'string', 'max:255', Rule::unique('backup_schedules', 'name')],
             'expression' => ['nullable', 'string', 'max:100', $this->cronRule()],
-            'webhook_ids' => ['nullable', 'array'],
-            'webhook_ids.*' => ['string', 'exists:webhooks,id'],
+            ...$this->scheduleWebhookRules(),
         ];
     }
 
@@ -37,16 +37,5 @@ class CreateBackupScheduleRequest extends FormRequest
     public function expression(): ?string
     {
         return $this->cronExpression();
-    }
-
-    /**
-     * The webhooks called when this schedule runs.
-     *
-     * @return array<int, string>
-     */
-    public function webhookIds(): array
-    {
-        /** @var array<int, string> */
-        return array_values(array_filter((array) $this->validated('webhook_ids', []), 'is_string'));
     }
 }

@@ -62,12 +62,12 @@ describe('backup configuration', () => {
             expect.objectContaining({
                 url: '/configuration/backup/schedules',
                 method: 'post',
-                data: { name: 'Every 3 Hours', expression: '0 */3 * * *', webhook_ids: [] },
+                data: { name: 'Every 3 Hours', expression: '0 */3 * * *', webhooks: [] },
             }),
         );
     });
 
-    it('adds a schedule with the webhook chosen for it', async () => {
+    it('adds a schedule with the webhook chosen for it, called for every event it listens to', async () => {
         const webhook = props.webhooks[0]!;
         const { user, visit } = render();
 
@@ -77,14 +77,57 @@ describe('backup configuration', () => {
         await user.click(dialog.getByRole('combobox', { name: 'Webhooks' }));
         await user.click(dialog.getByRole('option', { name: webhook.label }));
 
+        expect(dialog.getByRole('checkbox', { name: 'Schedule started' })).toBeChecked();
+
         await user.click(dialog.getByRole('button', { name: 'Save' }));
         expect(lastVisit(visit)).toEqual(
             expect.objectContaining({
                 url: '/configuration/backup/schedules',
                 method: 'post',
-                data: { name: 'Every 3 Hours', expression: '', webhook_ids: [webhook.value] },
+                data: {
+                    name: 'Every 3 Hours',
+                    expression: '',
+                    webhooks: [{ id: webhook.value, name: webhook.label, events: ['schedule.started', 'schedule.finished', 'schedule.failed'] }],
+                },
             }),
         );
+    });
+
+    it('saves only the schedule events chosen for a webhook', async () => {
+        const webhook = props.webhooks[0]!;
+        const { user, visit } = render();
+
+        await user.click(row(inUse.name).getByRole('button', { name: 'Edit' }));
+        const dialog = within(screen.getByRole('dialog'));
+
+        // The schedule calls it after the run only, though it listens to all three.
+        expect(dialog.getByRole('checkbox', { name: 'Schedule finished' })).toBeChecked();
+        expect(dialog.getByRole('checkbox', { name: 'Schedule started' })).not.toBeChecked();
+
+        await user.click(dialog.getByRole('checkbox', { name: 'Schedule started' }));
+        await user.click(dialog.getByRole('checkbox', { name: 'Schedule finished' }));
+        await user.click(dialog.getByRole('button', { name: 'Save' }));
+
+        expect(lastVisit(visit)).toEqual(
+            expect.objectContaining({
+                url: `/configuration/backup/schedules/${inUse.id}`,
+                method: 'put',
+                data: {
+                    name: inUse.name,
+                    expression: inUse.expression,
+                    webhooks: [{ id: webhook.value, name: webhook.label, events: ['schedule.started'] }],
+                },
+            }),
+        );
+    });
+
+    it('keeps the last event of a webhook checked', async () => {
+        const { user } = render();
+
+        await user.click(row(inUse.name).getByRole('button', { name: 'Edit' }));
+        const dialog = within(screen.getByRole('dialog'));
+
+        expect(dialog.getByRole('checkbox', { name: 'Schedule finished' })).toBeDisabled();
     });
 
     it('saves an edited schedule with its webhook, and drops it when removed', async () => {
@@ -100,7 +143,7 @@ describe('backup configuration', () => {
             expect.objectContaining({
                 url: `/configuration/backup/schedules/${inUse.id}`,
                 method: 'put',
-                data: { name: inUse.name, expression: inUse.expression, webhook_ids: [] },
+                data: { name: inUse.name, expression: inUse.expression, webhooks: [] },
             }),
         );
     });

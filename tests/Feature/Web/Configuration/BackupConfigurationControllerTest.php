@@ -41,8 +41,9 @@ describe('edit', function () {
         $schedule = BackupSchedule::factory()->create(['name' => 'A Hourly', 'expression' => '0 * * * *']);
         DatabaseServer::factory()->create(['name' => 'Prod DB'])->backups->first()->update(['backup_schedule_id' => $schedule->id]);
         ScheduledRestore::factory()->create(['backup_schedule_id' => $schedule->id, 'name' => 'Nightly refresh']);
-        $webhook = Webhook::factory()->create(['name' => 'Sync Target', 'events' => [WebhookEvent::ScheduleFinished->value]]);
-        $schedule->webhooks()->attach($webhook);
+        $webhook = Webhook::factory()->create(['name' => 'Sync Target', 'events' => WebhookEvent::scheduleValues()]);
+        // Called only after the run, though it listens to every schedule event.
+        $schedule->webhooks()->attach($webhook->id, ['events' => [WebhookEvent::ScheduleFinished->value]]);
 
         $response = $this->actingAs(backupSettingsManager())
             ->get(route('configuration.backup'))
@@ -63,8 +64,16 @@ describe('edit', function () {
                 ->where('schedules.0.scheduledRestores', ['count' => 1, 'names' => 'Nightly refresh'])
                 ->where('schedules.0.deleteBlockedReason', 'In use by servers and scheduled restores')
                 ->where('schedules.0.can', ['update' => true, 'delete' => true])
-                ->where('schedules.0.webhook_ids', [$webhook->id])
-                ->where('webhooks.0', ['value' => $webhook->id, 'label' => 'Sync Target'])
+                ->where('schedules.0.webhooks', [['id' => $webhook->id, 'name' => 'Sync Target', 'events' => ['schedule.finished']]])
+                ->where('webhooks.0', [
+                    'value' => $webhook->id,
+                    'label' => 'Sync Target',
+                    'events' => [
+                        ['value' => 'schedule.started', 'label' => 'Schedule started'],
+                        ['value' => 'schedule.finished', 'label' => 'Schedule finished'],
+                        ['value' => 'schedule.failed', 'label' => 'Schedule failed'],
+                    ],
+                ])
             );
 
         exportPageFixture($response);

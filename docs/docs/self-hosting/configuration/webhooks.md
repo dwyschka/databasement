@@ -9,7 +9,7 @@ A webhook calls an HTTP endpoint when a backup, a restore or a backup schedule r
 Webhooks are defined once under **Configuration → Webhooks** and then attached where they should fire:
 
 - on a **backup configuration** (Configuration of a database server → the backup card), for its dumps
-- on a **backup schedule** (Configuration → Backup → *Edit* on a schedule), for its runs
+- on a **backup schedule** (Configuration → Backup → *Edit* on a schedule), for its runs — and per webhook, for which of the schedule events it is called
 - on a **scheduled restore**, for its runs
 - in the **restore wizard**, for that one restore
 
@@ -31,7 +31,7 @@ Each webhook has a name, the endpoint URL, an optional signing secret, the event
 
 `*.started` fires once per run, as the run is queued — hook it to react before the dump or restore touches the database, for example to put the target into maintenance mode. Its payload carries the same identifiers as the finished event; the snapshot fields (`filename`, `size_bytes`, `started_at`) are still empty at that point, so read them from the matching `*.success` event.
 
-`schedule.*` fires **once per run of the schedule**, not once per backup it triggers. A schedule event is only sent to the webhooks attached to that schedule.
+`schedule.*` fires **once per run of the schedule**, not once per backup it triggers. A schedule event is only sent to the webhooks attached to that schedule, and only to those attached for that event: pick the events under the webhook in the schedule dialog, so a webhook that listens to all three events can still be called for one of them on a given schedule. A webhook copied into a schedule starts out attached for every schedule event it subscribes to, and at least one event always stays chosen.
 
 A webhook only receives the events it is subscribed to, and only from the backups, restores and schedules it is attached to. Deliveries run on the queue (three attempts, ten seconds apart), so a slow endpoint never delays the backup or restore itself.
 

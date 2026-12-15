@@ -79,7 +79,7 @@ class WebhookDispatcher
     {
         $this->safely(fn () => $this->dispatch(
             WebhookEvent::ScheduleStarted,
-            $this->forSchedule($schedule),
+            $this->forSchedule($schedule, WebhookEvent::ScheduleStarted),
             WebhookPayload::schedule($schedule),
         ));
     }
@@ -91,7 +91,7 @@ class WebhookDispatcher
     {
         $this->safely(fn () => $this->dispatch(
             WebhookEvent::ScheduleFinished,
-            $this->forSchedule($schedule),
+            $this->forSchedule($schedule, WebhookEvent::ScheduleFinished),
             [...WebhookPayload::schedule($schedule, $runs), 'failed_backups' => $failed],
         ));
     }
@@ -100,19 +100,23 @@ class WebhookDispatcher
     {
         $this->safely(fn () => $this->dispatch(
             WebhookEvent::ScheduleFailed,
-            $this->forSchedule($schedule),
+            $this->forSchedule($schedule, WebhookEvent::ScheduleFailed),
             [...WebhookPayload::schedule($schedule), 'error' => $error],
         ));
     }
 
     /**
-     * The webhooks of the schedule itself.
+     * The webhooks of the schedule itself that were attached for this event: a
+     * webhook may listen to several schedule events but be called for only some
+     * of them on one schedule.
      *
      * @return Collection<int, Webhook>
      */
-    private function forSchedule(BackupSchedule $schedule): Collection
+    private function forSchedule(BackupSchedule $schedule, WebhookEvent $event): Collection
     {
-        return $schedule->webhooks()->get();
+        return $schedule->webhooks()->get()
+            ->filter(fn (Webhook $webhook): bool => $webhook->scheduleAttachment()?->wants($event->value) ?? true)
+            ->values();
     }
 
     /**

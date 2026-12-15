@@ -2,6 +2,7 @@
 
 namespace App\Models;
 
+use App\Enums\WebhookEvent;
 use App\Support\Formatters;
 use Database\Factories\BackupScheduleFactory;
 use Illuminate\Database\Eloquent\Concerns\HasUlids;
@@ -67,13 +68,73 @@ class BackupSchedule extends Model
     }
 
     /**
-     * The webhooks called when this schedule runs, once per run.
+     * The webhooks called when this schedule runs, once per run, each with the
+     * events it is called for on the pivot.
      *
-     * @return BelongsToMany<Webhook, BackupSchedule>
+     * @return BelongsToMany<Webhook, BackupSchedule, BackupScheduleWebhook>
      */
     public function webhooks(): BelongsToMany
     {
-        return $this->belongsToMany(Webhook::class);
+        return $this->belongsToMany(Webhook::class)
+            ->using(BackupScheduleWebhook::class)
+            ->withPivot('events');
+    }
+
+    /**
+     * Attach the webhooks and, per webhook, the schedule events it is called
+     * for. A webhook without a list follows every schedule event it subscribes
+     * to.
+     *
+     * @param  array<int, array{id: string, events: array<int, string>}>  $attachments
+     */
+    public function syncWebhooks(array $attachments): void
+    {
+        $this->webhooks()->sync(collect($attachments)
+            ->mapWithKeys(fn (array $attachment): array => [
+                $attachment['id'] => ['events' => $attachment['events'] === [] ? null : array_values($attachment['events'])],
+            ])
+            ->all());
+    }
+
+    /**
+     * The webhooks called by this schedule, with the schedule events each of
+     * them is called for there. The relation has to be loaded.
+     *
+     * @return array<int, array{id: string, name: string, events: array<int, string>}>
+     */
+    public function webhookAttachments(): array
+    {
+        return $this->webhooks
+            ->map(fn (Webhook $webhook): array => [
+                'id' => $webhook->id,
+                'name' => $webhook->name,
+                'events' => $this->eventsForSchedule($webhook),
+            ])
+            ->values()
+            ->all();
+    }
+
+    /**
+     * The schedule events this webhook is called for on this schedule: the ones
+     * it was attached with, or every schedule event it subscribes to when it was
+     * attached without a list.
+     *
+     * @return array<int, string>
+     */
+    private function eventsForSchedule(Webhook $webhook): array
+    {
+        $scheduleEvents = WebhookEvent::scheduleValues();
+        $stored = $webhook->scheduleAttachment()?->events;
+
+        if ($stored !== null && $stored !== []) {
+            return array_values(array_intersect($stored, $scheduleEvents));
+        }
+
+        return $webhook->subscribedEvents()
+            ->filter(fn (WebhookEvent $event): bool => $event->isSchedule())
+            ->map(fn (WebhookEvent $event): string => $event->value)
+            ->values()
+            ->all();
     }
 
     /**

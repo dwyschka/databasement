@@ -45,10 +45,10 @@ test('a schedule without a cron expression is manual only', function () {
 
 test('manage-backup-settings edits a schedule, keeping its own name', function () {
     $schedule = BackupSchedule::factory()->create(['name' => 'Old Name', 'expression' => '0 1 * * *']);
-    UpdateBackupScheduleAction::shouldRun()->once()->withArgs(fn (BackupSchedule $updated, string $name, string $expression, array $webhookIds) => $updated->is($schedule)
+    UpdateBackupScheduleAction::shouldRun()->once()->withArgs(fn (BackupSchedule $updated, string $name, string $expression, array $webhooks) => $updated->is($schedule)
         && $name === 'Old Name'
         && $expression === '0 6 * * *'
-        && $webhookIds === []);
+        && $webhooks === []);
 
     $this->actingAs(scheduleManager())
         ->put(route('backup-schedules.update', $schedule), ['name' => 'Old Name', 'expression' => '0 6 * * *'])
@@ -106,7 +106,11 @@ test('a schedule keeps the webhooks chosen for it', function () {
     $webhook = \App\Models\Webhook::factory()->events([\App\Enums\WebhookEvent::ScheduleFinished])->create();
 
     $this->actingAs(scheduleManager())
-        ->post(route('backup-schedules.store'), ['name' => 'Sync Trigger', 'expression' => '0 4 * * *', 'webhook_ids' => [$webhook->id]])
+        ->post(route('backup-schedules.store'), [
+            'name' => 'Sync Trigger',
+            'expression' => '0 4 * * *',
+            'webhooks' => [['id' => $webhook->id, 'events' => []]],
+        ])
         ->assertSessionHasNoErrors()
         ->assertRedirect();
 
@@ -114,8 +118,46 @@ test('a schedule keeps the webhooks chosen for it', function () {
     expect($schedule->webhooks->pluck('id')->all())->toBe([$webhook->id]);
 
     $this->actingAs(scheduleManager())
-        ->put(route('backup-schedules.update', $schedule), ['name' => 'Sync Trigger', 'expression' => '0 4 * * *', 'webhook_ids' => []])
+        ->put(route('backup-schedules.update', $schedule), ['name' => 'Sync Trigger', 'expression' => '0 4 * * *', 'webhooks' => []])
         ->assertSessionHasNoErrors();
 
     expect($schedule->refresh()->webhooks)->toHaveCount(0);
+});
+
+test('a schedule keeps only the events a webhook was attached for', function () {
+    $webhook = \App\Models\Webhook::factory()->events(\App\Enums\WebhookEvent::scheduleCases())->create();
+
+    $this->actingAs(scheduleManager())
+        ->post(route('backup-schedules.store'), [
+            'name' => 'Only Finished',
+            'expression' => '0 4 * * *',
+            'webhooks' => [['id' => $webhook->id, 'events' => [\App\Enums\WebhookEvent::ScheduleFinished->value]]],
+        ])
+        ->assertSessionHasNoErrors()
+        ->assertRedirect();
+
+    $schedule = BackupSchedule::where('name', 'Only Finished')->firstOrFail();
+
+    expect($schedule->load('webhooks')->webhookAttachments())->toBe([[
+        'id' => $webhook->id,
+        'name' => $webhook->name,
+        'events' => [\App\Enums\WebhookEvent::ScheduleFinished->value],
+    ]]);
+
+    // The list is the subset the schedule calls, not the whole subscription.
+    expect($schedule->webhooks->first()->subscribedEvents())->toHaveCount(3);
+});
+
+test('a webhook cannot be attached for an event a backup over a schedule never fires', function () {
+    $webhook = \App\Models\Webhook::factory()->create();
+
+    $this->actingAs(scheduleManager())
+        ->post(route('backup-schedules.store'), [
+            'name' => 'Nope',
+            'expression' => '0 4 * * *',
+            'webhooks' => [['id' => $webhook->id, 'events' => [\App\Enums\WebhookEvent::BackupSuccess->value]]],
+        ])
+        ->assertSessionHasErrors('webhooks.0.events.0');
+
+    expect(BackupSchedule::where('name', 'Nope')->exists())->toBeFalse();
 });

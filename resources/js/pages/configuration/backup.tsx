@@ -1,15 +1,15 @@
 import { Head } from '@inertiajs/react';
 
-import type { SelectOption } from '@/components/ui/select';
 import { BackupSchedules, type BackupScheduleRow } from '@/components/configuration/backup-schedules';
+import type { ScheduleWebhookOption } from '@/components/configuration/backup-schedule-modal';
 import { BackupSettingsForm, type BackupSettings, type CompressionOption } from '@/components/configuration/backup-settings-form';
 import { configurationLayout } from '@/layouts/configuration-layout';
 import { __ } from '@/lib/i18n';
 
 export interface Props {
     schedules: BackupScheduleRow[];
-    /** The webhooks a schedule can call when it runs. */
-    webhooks: SelectOption[];
+    /** The webhooks a schedule can call when it runs, with the events each listens to. */
+    webhooks: ScheduleWebhookOption[];
     settings: BackupSettings;
     cronDescriptions: { cleanup_cron: string; verify_files_cron: string };
     compressionOptions: CompressionOption[];

@@ -18,6 +18,34 @@ enum WebhookEvent: string
     case ScheduleFinished = 'schedule.finished';
     case ScheduleFailed = 'schedule.failed';
 
+    /**
+     * The events a backup schedule fires, once per run.
+     *
+     * @return array<int, self>
+     */
+    public static function scheduleCases(): array
+    {
+        return [self::ScheduleStarted, self::ScheduleFinished, self::ScheduleFailed];
+    }
+
+    /**
+     * The values of the events a backup schedule fires.
+     *
+     * @return array<int, string>
+     */
+    public static function scheduleValues(): array
+    {
+        return array_map(fn (self $event): string => $event->value, self::scheduleCases());
+    }
+
+    /**
+     * Whether a backup schedule fires this event.
+     */
+    public function isSchedule(): bool
+    {
+        return in_array($this, self::scheduleCases(), true);
+    }
+
     public function label(): string
     {
         return match ($this) {

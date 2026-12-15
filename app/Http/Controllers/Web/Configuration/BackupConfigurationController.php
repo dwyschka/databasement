@@ -4,7 +4,6 @@ namespace App\Http\Controllers\Web\Configuration;
 
 use App\Actions\Configuration\UpdateBackupSettingsAction;
 use App\Enums\CompressionType;
-use App\Enums\WebhookEvent;
 use App\Facades\AppConfig;
 use App\Http\Controllers\Controller;
 use App\Http\Requests\Web\Configuration\ShowBackupConfigurationRequest;
@@ -33,12 +32,8 @@ class BackupConfigurationController extends Controller
 
         return Inertia::render('configuration/backup', [
             'schedules' => fn () => BackupScheduleResource::list(BackupScheduleQuery::withUsage()->get()),
-            // The webhooks a schedule can call when it runs.
-            'webhooks' => fn () => WebhookOptionsQuery::forEvents(
-                WebhookEvent::ScheduleStarted,
-                WebhookEvent::ScheduleFinished,
-                WebhookEvent::ScheduleFailed,
-            ),
+            // The webhooks a schedule may call, with the events each may be called for.
+            'webhooks' => fn () => WebhookOptionsQuery::scheduleOptions(),
             'settings' => [
                 'working_directory' => (string) AppConfig::get('backup.working_directory'),
                 'compression' => (string) AppConfig::get('backup.compression'),

@@ -159,6 +159,22 @@ test('a schedule run fires its started and finished webhooks once, with what it 
         && count($job->payload['backups'][0]['snapshot_ids']) === 1);
 });
 
+test('a webhook attached for one schedule event only is not called for the others', function () {
+    Queue::fake();
+
+    $onlyFinished = Webhook::factory()->events(WebhookEvent::scheduleCases())->create();
+
+    $server = createDatabaseServer(['database_names' => ['app']]);
+    $schedule = $server->backups->first()->backupSchedule;
+    $schedule->webhooks()->attach($onlyFinished->id, ['events' => [WebhookEvent::ScheduleFinished->value]]);
+
+    $this->artisan('backups:run', ['schedule' => $schedule->id])->assertSuccessful();
+
+    Queue::assertPushed(SendWebhookJob::class, 1);
+    Queue::assertPushed(SendWebhookJob::class, fn (SendWebhookJob $job) => $job->webhookId === $onlyFinished->id
+        && $job->event === WebhookEvent::ScheduleFinished->value);
+});
+
 test('a schedule without configured backups calls no webhook', function () {
     Queue::fake();
 

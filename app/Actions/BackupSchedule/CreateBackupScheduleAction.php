@@ -11,16 +11,16 @@ class CreateBackupScheduleAction
     use AsFake, AsObject;
 
     /**
-     * @param  array<int, string>  $webhookIds  Webhooks called when the schedule runs
+     * @param  array<int, array{id: string, events: array<int, string>}>  $webhooks  The webhooks called when the schedule runs, and the events each is called for
      */
-    public function handle(string $name, ?string $expression, array $webhookIds = []): BackupSchedule
+    public function handle(string $name, ?string $expression, array $webhooks = []): BackupSchedule
     {
         $schedule = BackupSchedule::create([
             'name' => $name,
             'expression' => $expression,
         ]);
 
-        $schedule->webhooks()->sync($webhookIds);
+        $schedule->syncWebhooks($webhooks);
 
         return $schedule;
     }
